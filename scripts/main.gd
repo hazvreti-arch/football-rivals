@@ -32,9 +32,11 @@ var status_label: Label
 var menu_panel: PanelContainer
 var menu_status: Label
 var room_code_input: LineEdit
-var joystick: Control
-var controls_root: Control
-var action_buttons: HBoxContainer
+var touch_controls: Array[Control] = []
+var move_up := false
+var move_down := false
+var move_left := false
+var move_right := false
 
 func _ready() -> void:
 	_build_world()
@@ -247,6 +249,7 @@ func _build_ball() -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "HUD"
+	layer.layer = 10
 	add_child(layer)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -286,49 +289,20 @@ func _build_ui() -> void:
 	status_label.anchor_bottom = 0.20
 	root.add_child(status_label)
 
-	controls_root = root
-	var joystick_node = JOYSTICK_SCRIPT.new()
-	joystick = joystick_node
-	joystick.custom_minimum_size = Vector2(176, 176)
-	joystick.anchor_left = 0.0
-	joystick.anchor_top = 1.0
-	joystick.anchor_right = 0.0
-	joystick.anchor_bottom = 1.0
-	joystick.offset_left = 24
-	joystick.offset_top = -198
-	joystick.offset_right = 200
-	joystick.offset_bottom = -22
-	joystick.z_index = 20
-	joystick.connect("value_changed", _on_joystick_changed)
-	root.add_child(joystick)
+	# Explicit touch buttons are used instead of the old custom joystick.
+	# Every button has fixed bottom-corner anchors, so it remains visible on wide phones.
+	_add_touch_button(root, "▲", 0, 96, -210, 164, -144, Vector2.UP)
+	_add_touch_button(root, "◀", 0, 22, -140, 90, -74, Vector2.LEFT)
+	_add_touch_button(root, "▼", 0, 96, -140, 164, -74, Vector2.DOWN)
+	_add_touch_button(root, "▶", 0, 170, -140, 238, -74, Vector2.RIGHT)
 
-	action_buttons = HBoxContainer.new()
-	action_buttons.anchor_left = 1.0
-	action_buttons.anchor_right = 1.0
-	action_buttons.anchor_top = 1.0
-	action_buttons.anchor_bottom = 1.0
-	action_buttons.offset_left = -390
-	action_buttons.offset_right = -20
-	action_buttons.offset_top = -122
-	action_buttons.offset_bottom = -20
-	action_buttons.custom_minimum_size = Vector2(370, 102)
-	action_buttons.z_index = 20
-	action_buttons.alignment = BoxContainer.ALIGNMENT_END
-	action_buttons.add_theme_constant_override("separation", 10)
-	root.add_child(action_buttons)
-
-	var pass_button := _make_action_button("PAS", Vector2(82, 68))
+	var pass_button := _add_touch_button(root, "PAS", 1, -286, -108, -204, -20)
 	pass_button.pressed.connect(_pass_ball)
-	action_buttons.add_child(pass_button)
-
-	var sprint_button := _make_action_button("DEPAR", Vector2(92, 68))
+	var sprint_button := _add_touch_button(root, "DEPAR", 1, -194, -108, -102, -20)
 	sprint_button.button_down.connect(_set_sprint.bind(true))
 	sprint_button.button_up.connect(_set_sprint.bind(false))
-	action_buttons.add_child(sprint_button)
-
-	var shoot_button := _make_action_button("ŞUT", Vector2(104, 76))
+	var shoot_button := _add_touch_button(root, "ŞUT", 1, -92, -112, -10, -20)
 	shoot_button.pressed.connect(_shoot)
-	action_buttons.add_child(shoot_button)
 
 	menu_panel = PanelContainer.new()
 	menu_panel.anchor_left = 0.5
@@ -400,11 +374,37 @@ func _build_ui() -> void:
 
 	_set_controls_visible(false)
 
-func _make_action_button(text_value: String, min_size: Vector2) -> Button:
+func _add_touch_button(parent: Control, title: String, horizontal_anchor: int, left_offset: float, top_offset: float, right_offset: float, bottom_offset: float, direction: Vector2 = Vector2.ZERO) -> Button:
 	var button := Button.new()
-	button.text = text_value
-	button.custom_minimum_size = min_size
-	button.add_theme_font_size_override("font_size", 15)
+	button.text = title
+	button.anchor_left = float(horizontal_anchor)
+	button.anchor_right = float(horizontal_anchor)
+	button.anchor_top = 1.0
+	button.anchor_bottom = 1.0
+	button.offset_left = left_offset
+	button.offset_top = top_offset
+	button.offset_right = right_offset
+	button.offset_bottom = bottom_offset
+	button.custom_minimum_size = Vector2(right_offset - left_offset, bottom_offset - top_offset)
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	button.z_index = 50
+	button.add_theme_font_size_override("font_size", 18 if direction != Vector2.ZERO else 15)
+	button.add_theme_color_override("font_color", Color("#ffffff"))
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.10, 0.14, 0.88)
+	style.border_color = Color("#b6d5dc")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	button.add_theme_stylebox_override("normal", style)
+	var pressed_style := style.duplicate()
+	pressed_style.bg_color = Color("#187d78")
+	button.add_theme_stylebox_override("pressed", pressed_style)
+	parent.add_child(button)
+	touch_controls.append(button)
+	if direction != Vector2.ZERO:
+		button.button_down.connect(_set_move_direction.bind(direction, true))
+		button.button_up.connect(_set_move_direction.bind(direction, false))
 	return button
 
 func _show_menu() -> void:
@@ -415,10 +415,9 @@ func _show_menu() -> void:
 	status_label.text = "3V3 ARCADE FOOTBALL"
 
 func _set_controls_visible(visible_now: bool) -> void:
-	if joystick:
-		joystick.visible = visible_now
-	if action_buttons:
-		action_buttons.visible = visible_now
+	for control in touch_controls:
+		if is_instance_valid(control):
+			control.visible = visible_now
 
 func _start_offline_match() -> void:
 	is_online = false
@@ -464,6 +463,10 @@ func _start_match() -> void:
 	goal_pending = false
 	ball_touch_cooldown = 0.0
 	sprint_held = false
+	move_up = false
+	move_down = false
+	move_left = false
+	move_right = false
 	move_input = Vector2.ZERO
 	ball.freeze = is_online and not is_host
 	is_playing = true
@@ -478,6 +481,20 @@ func _on_joystick_changed(value: Vector2) -> void:
 
 func _set_sprint(pressed: bool) -> void:
 	sprint_held = pressed
+
+func _set_move_direction(direction: Vector2, pressed: bool) -> void:
+	if direction == Vector2.UP:
+		move_up = pressed
+	elif direction == Vector2.DOWN:
+		move_down = pressed
+	elif direction == Vector2.LEFT:
+		move_left = pressed
+	elif direction == Vector2.RIGHT:
+		move_right = pressed
+	move_input = Vector2(
+		float(move_right or Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(move_left or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
+		float(move_down or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(move_up or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
+	)
 
 func _input(event: InputEvent) -> void:
 	if not is_playing:
@@ -529,8 +546,11 @@ func _update_local_player() -> void:
 	if not local_player:
 		return
 	var is_red_side := is_online and not is_host
-	var forward_input := -move_input.y if is_red_side else move_input.y
-	var horizontal_input := -move_input.x if is_red_side else move_input.x
+	var input_x := float(move_right or Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(move_left or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
+	var input_y := float(move_down or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(move_up or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
+	move_input = Vector2(input_x, input_y)
+	var forward_input := -input_y if is_red_side else input_y
+	var horizontal_input := -input_x if is_red_side else input_x
 	var direction := Vector3(horizontal_input, 0, forward_input)
 	if direction.length() > 1.0:
 		direction = direction.normalized()
