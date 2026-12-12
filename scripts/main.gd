@@ -24,6 +24,7 @@ var red_score := 0
 var time_left := MATCH_LENGTH
 var network_tick := 0.0
 var goal_pending := false
+var ball_touch_cooldown := 0.0
 
 var hud_score: Label
 var hud_timer: Label
@@ -448,6 +449,9 @@ func _start_match() -> void:
 	time_left = MATCH_LENGTH
 	network_tick = 0.0
 	goal_pending = false
+	ball_touch_cooldown = 0.0
+	sprint_held = false
+	move_input = Vector2.ZERO
 	ball.freeze = is_online and not is_host
 	is_playing = true
 	menu_panel.hide()
@@ -490,10 +494,12 @@ func _process(delta: float) -> void:
 			if is_host:
 				Online.send_state(2, _make_world_state())
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not is_playing:
 		return
+	ball_touch_cooldown = maxf(0.0, ball_touch_cooldown - delta)
 	_update_local_player()
+	_try_local_ball_control()
 	if not is_online or is_host:
 		_update_ai_players()
 
@@ -514,6 +520,23 @@ func _update_local_player() -> void:
 	_clamp_player_to_field(local_player)
 	if direction.length() > 0.12:
 		local_player.look_at(local_player.global_position + direction, Vector3.UP)
+
+func _try_local_ball_control() -> void:
+	if not local_player or ball_touch_cooldown > 0.0 or move_input.length() < 0.18:
+		return
+	var player_flat := Vector2(local_player.global_position.x, local_player.global_position.z)
+	var ball_flat := Vector2(ball.global_position.x, ball.global_position.z)
+	if player_flat.distance_to(ball_flat) > 1.18:
+		return
+	var direction := Vector3(move_input.x, 0.0, move_input.y)
+	if is_online and not is_host:
+		direction.x = -direction.x
+		direction.z = -direction.z
+	if direction.length() < 0.1:
+		return
+	direction = direction.normalized()
+	ball.apply_central_impulse(direction * 2.7 + Vector3.UP * 0.18)
+	ball_touch_cooldown = 0.24
 
 func _update_ai_players() -> void:
 	var ball_pos := ball.global_position
@@ -558,7 +581,7 @@ func _clamp_player_to_field(body: CharacterBody3D) -> void:
 func _shoot() -> void:
 	if not is_playing or not local_player:
 		return
-	if local_player.global_position.distance_to(ball.global_position) > 2.1:
+	if Vector2(local_player.global_position.x, local_player.global_position.z).distance_to(Vector2(ball.global_position.x, ball.global_position.z)) > 2.25:
 		status_label.text = "topa biraz daha yaklaş"
 		return
 	var goal := Vector3(0, ball.global_position.y, -FIELD_LENGTH / 2.0 - 1.0)
@@ -575,7 +598,7 @@ func _shoot() -> void:
 func _pass_ball() -> void:
 	if not is_playing or not local_player:
 		return
-	if local_player.global_position.distance_to(ball.global_position) > 2.1:
+	if Vector2(local_player.global_position.x, local_player.global_position.z).distance_to(Vector2(ball.global_position.x, ball.global_position.z)) > 2.25:
 		status_label.text = "pas için topa yaklaş"
 		return
 	if is_online and not is_host:
