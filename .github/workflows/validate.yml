@@ -30,7 +30,7 @@ jobs:
             echo "Godot script runtime errors detected"
             exit 1
           fi
-          if grep -Ev 'ERROR: Parameter "m" is null\\.' /tmp/godot-smoke.log | grep -Eq 'ERROR:'; then
+          if grep -Fv 'ERROR: Parameter "m" is null.' /tmp/godot-smoke.log | grep -Eq 'ERROR:'; then
             echo "Unexpected Godot runtime error detected"
             exit 1
           fi
