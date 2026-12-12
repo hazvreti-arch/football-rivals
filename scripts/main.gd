@@ -68,7 +68,7 @@ func _build_world() -> void:
 	add_child(camera)
 	camera.look_at(Vector3(0, 0, 0), Vector3.UP)
 
-	_add_box("Pitch", Vector3(FIELD_WIDTH, 0.25, FIELD_LENGTH), Vector3(0, -0.18, 0), Color("#247b49"))
+	_add_static_box(Vector3(FIELD_WIDTH, 0.25, FIELD_LENGTH), Vector3(0, -0.18, 0), Color("#247b49"))
 	for i in range(8):
 		var stripe_color: Color = Color("#2a8750") if i % 2 == 0 else Color("#247b49")
 		_add_box("GrassStripe", Vector3(FIELD_WIDTH, 0.012, FIELD_LENGTH / 8.0), Vector3(0, -0.04, -FIELD_LENGTH / 2.0 + FIELD_LENGTH / 16.0 + i * FIELD_LENGTH / 8.0), stripe_color)
@@ -495,7 +495,8 @@ func _physics_process(_delta: float) -> void:
 func _update_local_player() -> void:
 	if not local_player:
 		return
-	var direction := Vector3(move_input.x, 0, move_input.y)
+	var forward_input := move_input.y if (not is_online or is_host) else -move_input.y
+	var direction := Vector3(move_input.x, 0, forward_input)
 	if direction.length() > 1.0:
 		direction = direction.normalized()
 	var speed := SPRINT_SPEED if sprint_held else PLAYER_SPEED
@@ -613,7 +614,7 @@ func _reset_positions() -> void:
 func _update_hud() -> void:
 	hud_score.text = "BLUE  %d  -  %d  RED" % [blue_score, red_score]
 	var total_seconds := int(ceil(time_left))
-	hud_timer.text = "%02d:%02d" % [total_seconds / 60, total_seconds % 60]
+	hud_timer.text = "%02d:%02d" % [int(total_seconds / 60), total_seconds % 60]
 
 func _finish_match() -> void:
 	is_playing = false
