@@ -1,0 +1,20 @@
+name: Godot project validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Import and parse project
+        run: godot --headless --editor --path . --quit
+      - name: Smoke run
+        run: godot --headless --path . --quit-after 180
