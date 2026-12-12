@@ -50,6 +50,7 @@ func _ready() -> void:
 	_show_menu()
 	# Start a local match immediately so the first screen is playable.
 	_start_offline_match()
+	call_deferred("_verify_touch_controls")
 
 func _build_world() -> void:
 	var world_env := WorldEnvironment.new()
@@ -406,6 +407,17 @@ func _add_touch_button(parent: Control, title: String, horizontal_anchor: int, l
 		button.button_down.connect(_set_move_direction.bind(direction, true))
 		button.button_up.connect(_set_move_direction.bind(direction, false))
 	return button
+
+func _verify_touch_controls() -> void:
+	var visible_count := 0
+	for control in touch_controls:
+		if is_instance_valid(control) and control.visible:
+			visible_count += 1
+			if control.size.x < 40.0 or control.size.y < 40.0:
+				push_error("Touch control has invalid size: " + control.name)
+	print("FOOTBALL_RIVALS_TOUCH_CONTROLS=", touch_controls.size(), " VISIBLE=", visible_count)
+	if touch_controls.size() != 7 or visible_count != 7:
+		push_error("Expected 7 visible touch controls; found %d visible %d" % [touch_controls.size(), visible_count])
 
 func _show_menu() -> void:
 	is_playing = false
