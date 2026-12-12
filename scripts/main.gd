@@ -446,6 +446,7 @@ func _start_match() -> void:
 	red_score = 0
 	time_left = MATCH_LENGTH
 	network_tick = 0.0
+	ball.freeze = is_online and not is_host
 	is_playing = true
 	menu_panel.hide()
 	_set_controls_visible(true)
@@ -475,7 +476,7 @@ func _process(delta: float) -> void:
 
 	if is_online:
 		network_tick += delta
-		if network_tick >= 0.10:
+		if network_tick >= 0.05:
 			network_tick = 0.0
 			Online.send_state(1, {
 				"type": "player",
@@ -490,13 +491,16 @@ func _physics_process(_delta: float) -> void:
 	if not is_playing:
 		return
 	_update_local_player()
-	_update_ai_players()
+	if not is_online or is_host:
+		_update_ai_players()
 
 func _update_local_player() -> void:
 	if not local_player:
 		return
-	var forward_input := move_input.y if (not is_online or is_host) else -move_input.y
-	var direction := Vector3(move_input.x, 0, forward_input)
+	var is_red_side := is_online and not is_host
+	var forward_input := -move_input.y if is_red_side else move_input.y
+	var horizontal_input := -move_input.x if is_red_side else move_input.x
+	var direction := Vector3(horizontal_input, 0, forward_input)
 	if direction.length() > 1.0:
 		direction = direction.normalized()
 	var speed := SPRINT_SPEED if sprint_held else PLAYER_SPEED
@@ -557,6 +561,10 @@ func _shoot() -> void:
 	var goal := Vector3(0, ball.global_position.y, -FIELD_LENGTH / 2.0 - 1.0)
 	if is_online and not is_host:
 		goal.z = FIELD_LENGTH / 2.0 + 1.0
+	if is_online and not is_host:
+		Online.send_state(3, {"type": "action", "action": "shoot"})
+		status_label.text = "ŞUT!"
+		return
 	var direction := (goal - ball.global_position).normalized()
 	ball.apply_central_impulse(direction * 11.5 + Vector3.UP * 1.15)
 	status_label.text = "ŞUT!"
@@ -566,6 +574,10 @@ func _pass_ball() -> void:
 		return
 	if local_player.global_position.distance_to(ball.global_position) > 2.1:
 		status_label.text = "pas için topa yaklaş"
+		return
+	if is_online and not is_host:
+		Online.send_state(3, {"type": "action", "action": "pass"})
+		status_label.text = "PAS!"
 		return
 	var teammates := blue_team if (not is_online or is_host) else red_team
 	var target_player: CharacterBody3D = null
@@ -618,12 +630,9 @@ func _update_hud() -> void:
 
 func _finish_match() -> void:
 	is_playing = false
+	ball.freeze = false
 	_set_controls_visible(false)
 	menu_panel.show()
-	var box := menu_panel.get_child(0) as VBoxContainer
-	for child in box.get_children():
-		if child is Button or child is LineEdit:
-			child.hide()
 	menu_status.text = "MAÇ BİTTİ  |  BLUE %d - %d RED" % [blue_score, red_score]
 	status_label.text = "MAÇ TAMAMLANDI"
 
@@ -653,6 +662,8 @@ func _on_online_state(_sender_id: String, payload: Dictionary) -> void:
 		if remote_player:
 			var target := Vector3(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)), float(payload.get("z", 0.0)))
 			remote_player.position = remote_player.position.lerp(target, 0.75)
+	elif kind == "action" and is_host:
+		_apply_remote_action(str(payload.get("action", "")))
 	elif kind == "world" and not is_host:
 		var ball_pos: Dictionary = payload.get("ball", {})
 		var ball_vel: Dictionary = payload.get("ball_velocity", {})
@@ -679,3 +690,24 @@ func _on_online_status(message: String) -> void:
 		menu_status.text = message
 	if status_label:
 		status_label.text = message
+
+func _apply_remote_action(action_name: String) -> void:
+	if not remote_player or remote_player.global_position.distance_to(ball.global_position) > 2.6:
+		return
+	if action_name == "shoot":
+		var target_goal := Vector3(0, ball.global_position.y, FIELD_LENGTH / 2.0 + 1.0)
+		var direction := (target_goal - ball.global_position).normalized()
+		ball.apply_central_impulse(direction * 11.5 + Vector3.UP * 1.15)
+	elif action_name == "pass":
+		var target_player: CharacterBody3D = null
+		var best_distance := INF
+		for teammate in red_team:
+			if teammate == remote_player:
+				continue
+			var distance := remote_player.global_position.distance_to(teammate.global_position)
+			if distance < best_distance:
+				best_distance = distance
+				target_player = teammate
+		if target_player:
+			var direction := (target_player.global_position - ball.global_position).normalized()
+			ball.apply_central_impulse(direction * 7.8 + Vector3.UP * 0.45)
