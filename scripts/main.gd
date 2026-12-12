@@ -46,6 +46,8 @@ func _ready() -> void:
 	Online.status_changed.connect(_on_online_status)
 	Online.match_state_received.connect(_on_online_state)
 	_show_menu()
+	# Start a local match immediately so the first screen is playable.
+	_start_offline_match()
 
 func _build_world() -> void:
 	var world_env := WorldEnvironment.new()
@@ -64,8 +66,8 @@ func _build_world() -> void:
 	add_child(sun)
 
 	camera = Camera3D.new()
-	camera.position = Vector3(0, 18, 15)
-	camera.fov = 48
+	camera.position = Vector3(0, 22, 18)
+	camera.fov = 55
 	camera.current = true
 	add_child(camera)
 	camera.look_at(Vector3(0, 0, 0), Vector3.UP)
@@ -248,6 +250,7 @@ func _build_ui() -> void:
 	add_child(layer)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
 
 	hud_score = Label.new()
@@ -287,19 +290,29 @@ func _build_ui() -> void:
 	var joystick_node = JOYSTICK_SCRIPT.new()
 	joystick = joystick_node
 	joystick.custom_minimum_size = Vector2(176, 176)
-	joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	joystick.offset_left = 22
-	joystick.offset_top = -194
-	joystick.offset_right = 198
-	joystick.offset_bottom = -18
+	joystick.anchor_left = 0.0
+	joystick.anchor_top = 1.0
+	joystick.anchor_right = 0.0
+	joystick.anchor_bottom = 1.0
+	joystick.offset_left = 24
+	joystick.offset_top = -198
+	joystick.offset_right = 200
+	joystick.offset_bottom = -22
+	joystick.z_index = 20
 	joystick.connect("value_changed", _on_joystick_changed)
 	root.add_child(joystick)
 
 	action_buttons = HBoxContainer.new()
-	action_buttons.anchor_left = 0.52
-	action_buttons.anchor_right = 0.98
-	action_buttons.anchor_top = 0.80
-	action_buttons.anchor_bottom = 0.97
+	action_buttons.anchor_left = 1.0
+	action_buttons.anchor_right = 1.0
+	action_buttons.anchor_top = 1.0
+	action_buttons.anchor_bottom = 1.0
+	action_buttons.offset_left = -390
+	action_buttons.offset_right = -20
+	action_buttons.offset_top = -122
+	action_buttons.offset_bottom = -20
+	action_buttons.custom_minimum_size = Vector2(370, 102)
+	action_buttons.z_index = 20
 	action_buttons.alignment = BoxContainer.ALIGNMENT_END
 	action_buttons.add_theme_constant_override("separation", 10)
 	root.add_child(action_buttons)
@@ -466,14 +479,23 @@ func _on_joystick_changed(value: Vector2) -> void:
 func _set_sprint(pressed: bool) -> void:
 	sprint_held = pressed
 
+func _input(event: InputEvent) -> void:
+	if not is_playing:
+		return
+	# Keyboard controls make the same match testable in the desktop editor.
+	if event is InputEventKey and event.pressed:
+		if event.keycode == KEY_SPACE:
+			_shoot()
+		elif event.keycode == KEY_E:
+			_pass_ball()
+		elif event.keycode == KEY_SHIFT:
+			sprint_held = true
+	elif event is InputEventKey and not event.pressed and event.keycode == KEY_SHIFT:
+		sprint_held = false
+
 func _process(delta: float) -> void:
 	if not is_playing:
 		return
-	if camera and local_player:
-		var target := local_player.global_position + Vector3(0, 17.0, 13.5 if (not is_online or is_host) else -13.5)
-		camera.global_position = camera.global_position.lerp(target, minf(delta * 4.5, 1.0))
-		camera.look_at(local_player.global_position, Vector3.UP)
-
 	if not is_online or is_host:
 		time_left = maxf(0.0, time_left - delta)
 	if time_left <= 0.0:
