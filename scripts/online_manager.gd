@@ -53,7 +53,9 @@ func _ensure_connected() -> bool:
 		status_changed.emit("hesap doğrulama başarısız: " + str(auth_result))
 		return false
 	_session = auth_result
-	local_session_id = str(_session.get("user_id"))
+	local_session_id = str(_session.get("session_id"))
+	if local_session_id.is_empty():
+		local_session_id = str(_session.get("user_id"))
 
 	_socket = _nakama.call("create_socket_from", _client)
 	var socket_result = await _socket.call("connect_async", _session)
@@ -83,7 +85,8 @@ func _get_persistent_device_id() -> String:
 	return device_id
 
 func create_room() -> String:
-	if not await _ensure_connected():
+	var connected: bool = await _ensure_connected()
+	if not connected:
 		return ""
 	status_changed.emit("oda oluşturuluyor...")
 	var result = await _socket.call("create_match_async", "football-rivals-private")
@@ -99,7 +102,8 @@ func create_room() -> String:
 	return current_match_id
 
 func join_room(match_id: String) -> bool:
-	if not await _ensure_connected():
+	var connected: bool = await _ensure_connected()
+	if not connected:
 		return false
 	status_changed.emit("odaya katılınıyor...")
 	var result = await _socket.call("join_match_async", match_id.strip_edges())
