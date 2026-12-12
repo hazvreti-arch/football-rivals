@@ -419,6 +419,7 @@ func _make_action_button(text_value: String, min_size: Vector2) -> Button:
 	return button
 
 func _verify_touch_controls() -> void:
+	await get_tree().process_frame
 	var visible_count := 0
 	for control in touch_controls:
 		if is_instance_valid(control) and control.visible:
