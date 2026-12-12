@@ -410,6 +410,14 @@ func _add_touch_button(parent: Control, title: String, horizontal_anchor: int, l
 		button.button_up.connect(_set_move_direction.bind(direction, false))
 	return button
 
+func _make_action_button(text_value: String, min_size: Vector2) -> Button:
+	var button := Button.new()
+	button.text = text_value
+	button.custom_minimum_size = min_size
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 15)
+	return button
+
 func _verify_touch_controls() -> void:
 	var visible_count := 0
 	for control in touch_controls:
