@@ -431,10 +431,15 @@ func _verify_touch_controls() -> void:
 		push_error("Expected 7 visible touch controls; found %d visible %d" % [touch_controls.size(), visible_count])
 
 func _run_control_smoke_test() -> void:
+	if touch_controls.size() != 7:
+		push_error("Touch control count is not seven.")
+		get_tree().quit(1)
+		return
+	var right_button := touch_controls[3] as Button
 	var starting_x: float = local_player.global_position.x
-	_set_move_direction(Vector2.RIGHT, true)
+	right_button.button_down.emit()
 	await get_tree().create_timer(0.55).timeout
-	_set_move_direction(Vector2.RIGHT, false)
+	right_button.button_up.emit()
 	var travelled: float = local_player.global_position.x - starting_x
 	print("FOOTBALL_RIVALS_MOVEMENT_TEST=", travelled)
 	if travelled < 0.5:
