@@ -18,26 +18,29 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and _finger_index == -1 and get_global_rect().has_point(event.position):
 			_finger_index = event.index
-			_update_value(to_local(event.position))
+			_update_value(_pointer_to_local(event.position))
 			get_viewport().set_input_as_handled()
 		elif not event.pressed and event.index == _finger_index:
 			_finger_index = -1
 			_reset_value()
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag and event.index == _finger_index:
-		_update_value(to_local(event.position))
+		_update_value(_pointer_to_local(event.position))
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed and get_global_rect().has_point(event.position):
 			_mouse_active = true
-			_update_value(to_local(event.position))
+			_update_value(_pointer_to_local(event.position))
 			get_viewport().set_input_as_handled()
 		elif not event.pressed and _mouse_active:
 			_mouse_active = false
 			_reset_value()
 	elif event is InputEventMouseMotion and _mouse_active:
-		_update_value(to_local(event.position))
+		_update_value(_pointer_to_local(event.position))
 		get_viewport().set_input_as_handled()
+
+func _pointer_to_local(screen_position: Vector2) -> Vector2:
+	return get_global_transform_with_canvas().affine_inverse() * screen_position
 
 func _update_value(pointer_position: Vector2) -> void:
 	var offset := pointer_position - size * 0.5
