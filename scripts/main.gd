@@ -6,7 +6,6 @@ const BALL_RADIUS := 0.36
 const PLAYER_SPEED := 6.2
 const SPRINT_SPEED := 8.4
 const MATCH_LENGTH := 150.0
-const JOYSTICK_SCRIPT = preload("res://scripts/virtual_joystick.gd")
 
 var blue_team: Array[CharacterBody3D] = []
 var red_team: Array[CharacterBody3D] = []
