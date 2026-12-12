@@ -12,6 +12,7 @@ var server_key := "defaultkey"
 var is_host := false
 var current_match_id := ""
 var local_session_id := ""
+var local_user_id := ""
 
 var _nakama: Node
 var _client
@@ -54,8 +55,7 @@ func _ensure_connected() -> bool:
 		return false
 	_session = auth_result
 	local_session_id = str(_session.get("session_id"))
-	if local_session_id.is_empty():
-		local_session_id = str(_session.get("user_id"))
+	local_user_id = str(_session.get("user_id"))
 
 	_socket = _nakama.call("create_socket_from", _client)
 	var socket_result = await _socket.call("connect_async", _session)
@@ -132,7 +132,7 @@ func _on_received_match_state(match_data) -> void:
 	var sender_id := ""
 	if presence != null:
 		sender_id = str(presence.get("session_id"))
-	if sender_id == local_session_id:
+	if presence != null and str(presence.get("user_id")) == local_user_id:
 		return
 	match_state_received.emit(sender_id, parsed)
 
