@@ -51,6 +51,8 @@ func _ready() -> void:
 	# Start a local match immediately so the first screen is playable.
 	_start_offline_match()
 	call_deferred("_verify_touch_controls")
+	if OS.get_environment("FOOTBALL_RIVALS_SMOKE") == "1":
+		call_deferred("_run_control_smoke_test")
 
 func _build_world() -> void:
 	var world_env := WorldEnvironment.new()
@@ -418,6 +420,20 @@ func _verify_touch_controls() -> void:
 	print("FOOTBALL_RIVALS_TOUCH_CONTROLS=", touch_controls.size(), " VISIBLE=", visible_count)
 	if touch_controls.size() != 7 or visible_count != 7:
 		push_error("Expected 7 visible touch controls; found %d visible %d" % [touch_controls.size(), visible_count])
+
+func _run_control_smoke_test() -> void:
+	var starting_x: float = local_player.global_position.x
+	_set_move_direction(Vector2.RIGHT, true)
+	await get_tree().create_timer(0.55).timeout
+	_set_move_direction(Vector2.RIGHT, false)
+	var travelled: float = local_player.global_position.x - starting_x
+	print("FOOTBALL_RIVALS_MOVEMENT_TEST=", travelled)
+	if travelled < 0.5:
+		push_error("Touch movement action did not move the controlled player.")
+		get_tree().quit(1)
+		return
+	print("FOOTBALL_RIVALS_CONTROL_SMOKE=PASS")
+	get_tree().quit(0)
 
 func _show_menu() -> void:
 	is_playing = false
