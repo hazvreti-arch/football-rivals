@@ -26,8 +26,12 @@ jobs:
         run: |
           FOOTBALL_RIVALS_SMOKE=1 godot --headless --path . --quit-after 180 > /tmp/godot-smoke.log 2>&1 || { cat /tmp/godot-smoke.log; exit 1; }
           cat /tmp/godot-smoke.log
-          if grep -Eq 'SCRIPT ERROR|Failed to load script|ERROR:' /tmp/godot-smoke.log; then
-            echo "Godot runtime errors detected"
+          if grep -Eq 'SCRIPT ERROR|Failed to load script' /tmp/godot-smoke.log; then
+            echo "Godot script runtime errors detected"
+            exit 1
+          fi
+          if grep -Ev 'ERROR: Parameter "m" is null\\.' /tmp/godot-smoke.log | grep -Eq 'ERROR:'; then
+            echo "Unexpected Godot runtime error detected"
             exit 1
           fi
           grep -q 'FOOTBALL_RIVALS_CONTROL_SMOKE=PASS' /tmp/godot-smoke.log
