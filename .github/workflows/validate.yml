@@ -17,4 +17,4 @@ jobs:
       - name: Import and parse project
         run: godot --headless --editor --path . --quit
       - name: Smoke run
-        run: godot --headless --path . --quit-after 180
+        run: FOOTBALL_RIVALS_SMOKE=1 godot --headless --path . --quit-after 180
