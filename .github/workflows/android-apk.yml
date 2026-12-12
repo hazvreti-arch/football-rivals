@@ -22,8 +22,14 @@ jobs:
           mkdir -p ~/.config/
           mv /root/.config/godot ~/.config/godot
           mv /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
-      - name: Import project
-        run: godot --headless --editor --path . --quit
+      - name: Import and parse project
+        run: |
+          godot --headless --editor --path . --quit > /tmp/godot-import.log 2>&1 || { cat /tmp/godot-import.log; exit 1; }
+          cat /tmp/godot-import.log
+          if grep -Eq 'SCRIPT ERROR|Failed to load script' /tmp/godot-import.log; then
+            echo "Godot script parse/import errors detected"
+            exit 1
+          fi
       - name: Build Android APK
         run: |
           mkdir -p build/android
