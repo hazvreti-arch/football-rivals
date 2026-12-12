@@ -23,6 +23,7 @@ var blue_score := 0
 var red_score := 0
 var time_left := MATCH_LENGTH
 var network_tick := 0.0
+var goal_pending := false
 
 var hud_score: Label
 var hud_timer: Label
@@ -446,6 +447,7 @@ func _start_match() -> void:
 	red_score = 0
 	time_left = MATCH_LENGTH
 	network_tick = 0.0
+	goal_pending = false
 	ball.freeze = is_online and not is_host
 	is_playing = true
 	menu_panel.hide()
@@ -470,8 +472,9 @@ func _process(delta: float) -> void:
 
 	if not is_online or is_host:
 		time_left = maxf(0.0, time_left - delta)
-		if time_left <= 0.0:
-			_finish_match()
+	if time_left <= 0.0:
+		_finish_match()
+		return
 	_update_hud()
 
 	if is_online:
@@ -595,10 +598,11 @@ func _pass_ball() -> void:
 		status_label.text = "PAS!"
 
 func _on_goal_body_entered(body: Node3D, scoring_team: String) -> void:
-	if body != ball or not is_playing:
+	if body != ball or not is_playing or goal_pending:
 		return
 	if is_online and not is_host:
 		return
+	goal_pending = true
 	if scoring_team == "blue":
 		blue_score += 1
 	else:
@@ -611,6 +615,7 @@ func _reset_after_goal() -> void:
 	await get_tree().create_timer(1.1).timeout
 	if is_playing:
 		_reset_positions()
+	goal_pending = false
 
 func _reset_positions() -> void:
 	ball.global_position = Vector3(0, 0.48, 0)
