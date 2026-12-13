@@ -46,6 +46,8 @@ var ai_cooldowns: Dictionary = {}
 var goal_flash_time := 0.0
 
 func _ready() -> void:
+	Engine.max_fps = 60
+	Engine.physics_ticks_per_second = 60
 	randomize()
 	_load_character_asset()
 	_build_environment()
@@ -404,11 +406,11 @@ func _spawn_teams() -> void:
 
 	home_players.append(_spawn_player("Avery Cole", 9, 0, "striker", home_kit, home_shorts, home_socks, skins[0], Vector3(0, 0, 11), true))
 	home_players.append(_spawn_player("Mason Reed", 7, 0, "support", home_kit, home_shorts, home_socks, skins[1], Vector3(-5.4, 0, 7.2)))
-	home_players.append(_spawn_player("Theo Park", 4, 0, "defender", home_kit, home_shorts, home_socks, skins[2], Vector3(5.4, 0, 7.2)))
+	home_players.append(_spawn_player("Theo Park", 1, 0, "goalkeeper", home_kit, home_shorts, home_socks, skins[2], Vector3(0, 0, 19.5)))
 
 	away_players.append(_spawn_player("Leo Costa", 10, 1, "striker", away_kit, away_shorts, away_socks, skins[1], Vector3(0, 0, -11)))
 	away_players.append(_spawn_player("Noah Bell", 11, 1, "support", away_kit, away_shorts, away_socks, skins[0], Vector3(-5.4, 0, -7.2)))
-	away_players.append(_spawn_player("Kai Morgan", 3, 1, "defender", away_kit, away_shorts, away_socks, skins[2], Vector3(5.4, 0, -7.2)))
+	away_players.append(_spawn_player("Kai Morgan", 1, 1, "goalkeeper", away_kit, away_shorts, away_socks, skins[2], Vector3(0, 0, -19.5)))
 	all_players = home_players + away_players
 
 func _spawn_player(display_name: String, number: int, team: int, role: String, kit: Color, shorts: Color, socks: Color, skin: Color, spawn_position: Vector3, human: bool = false) -> FootballerActor:
@@ -732,14 +734,30 @@ func _update_ai_actor(actor: FootballerActor) -> void:
 	elif actor.role == "support":
 		target = ball.global_position + Vector3(-attack_direction * 5.0, 0, attack_direction * 4.0)
 		target.x = clampf(target.x, -FIELD_WIDTH * 0.36, FIELD_WIDTH * 0.36)
+	elif actor.role == "goalkeeper":
+		var keeper_line := FIELD_LENGTH * 0.5 - 1.7 if actor.team_id == 0 else -FIELD_LENGTH * 0.5 + 1.7
+		var keeper_x := clampf(ball.global_position.x * 0.72, -GOAL_HALF_WIDTH + 0.55, GOAL_HALF_WIDTH - 0.55)
+		var keeper_z := keeper_line
+		if absf(ball.global_position.z - keeper_line) < 7.0:
+			keeper_z = lerpf(keeper_line, ball.global_position.z, 0.18)
+		target = Vector3(keeper_x, 0.0, keeper_z)
 	else:
-		var defensive_line := 6.5 if actor.team_id == 0 else -6.5
-		target = Vector3(ball.global_position.x * 0.45, 0, defensive_line)
-		target.x = clampf(target.x, -FIELD_WIDTH * 0.35, FIELD_WIDTH * 0.35)
+		target = ball.global_position + Vector3(-attack_direction * 4.5, 0, attack_direction * 4.0)
 
 	var to_target := target - actor.global_position
 	to_target.y = 0.0
 	var direction := to_target.normalized() if to_target.length() > 0.5 else Vector3.ZERO
+	var separation := Vector3.ZERO
+	for teammate in own_team:
+		if teammate == actor:
+			continue
+		var offset := actor.global_position - teammate.global_position
+		offset.y = 0.0
+		var separation_distance := offset.length()
+		if separation_distance > 0.01 and separation_distance < 1.7:
+			separation += offset.normalized() * (1.7 - separation_distance)
+	if separation.length() > 0.01:
+		direction = (direction + separation * 0.85).normalized()
 	var sprint := my_distance > 7.0 and should_chase and actor.stamina > 20.0
 	actor.set_move_direction(direction, sprint)
 	actor.set_ball_close(my_distance < 1.5)
@@ -749,7 +767,13 @@ func _update_ai_actor(actor: FootballerActor) -> void:
 	cooldown = maxf(0.0, cooldown - 0.16)
 	ai_cooldowns[cooldown_key] = cooldown
 
-	if my_distance < 1.35 and actor == closest_own and cooldown <= 0.0:
+	if actor.role == "goalkeeper" and my_distance < 1.45 and actor == closest_own and cooldown <= 0.0:
+		var keeper_action := "diveLeft" if ball.global_position.x < actor.global_position.x else "diveRight"
+		actor.play_action(keeper_action, 0.7)
+		_kick_ball_to(Vector3(0.0, 0.35, actor.global_position.z + attack_direction * 9.0), 10.0, 0.35)
+		ai_cooldowns[cooldown_key] = 1.4
+		status_label.text = "KALECİ MÜDAHALESİ"
+	elif my_distance < 1.35 and actor == closest_own and cooldown <= 0.0:
 		var goal_distance := actor.global_position.distance_to(goal_position)
 		var forward := Vector3(0, 0, attack_direction)
 		var goal_delta := goal_position - actor.global_position
