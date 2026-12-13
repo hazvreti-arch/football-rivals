@@ -27,8 +27,12 @@ var _locomotion_name := "idle"
 var _ball_close := false
 var stamina := 100.0
 var current_speed := 0.0
+var _low_frequency_animation := false
+var _animation_accumulator := 0.0
+const FIELD_LIMIT_X := 14.15
+const FIELD_LIMIT_Z := 21.15
 
-func configure(model_scene: PackedScene, display_name: String, number: int, team: int, player_role: String, kit: Color, shorts: Color, socks: Color, skin: Color, human_controlled: bool = false) -> void:
+func configure(model_scene: PackedScene, display_name: String, number: int, team: int, player_role: String, kit: Color, shorts: Color, socks: Color, skin: Color, human_controlled: bool = false, low_frequency_animation: bool = false) -> void:
 	_model_scene = model_scene
 	player_name = display_name
 	shirt_number = number
@@ -39,6 +43,7 @@ func configure(model_scene: PackedScene, display_name: String, number: int, team
 	socks_color = socks
 	skin_color = skin
 	is_human = human_controlled
+	_low_frequency_animation = low_frequency_animation
 
 func _ready() -> void:
 	collision_layer = 2
@@ -56,7 +61,8 @@ func _ready() -> void:
 
 	_visual_root = Node3D.new()
 	_visual_root.name = "AnimatedVisual"
-	_visual_root.rotation.y = PI if team_id == 0 else 0.0
+	# Imported glTF player faces Godot's forward axis (-Z).
+	_visual_root.rotation.y = 0.0 if team_id == 0 else PI
 	add_child(_visual_root)
 	if _model_scene:
 		var model := _model_scene.instantiate()
@@ -64,6 +70,8 @@ func _ready() -> void:
 		_visual_root.add_child(model)
 		_apply_kit_materials(model)
 		_animation_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if _animation_player and _low_frequency_animation:
+			_animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_MANUAL
 	if not _animation_player:
 		_build_visual_fallback()
 	_create_player_label()
@@ -147,9 +155,10 @@ func set_ball_close(value: bool) -> void:
 	_ball_close = value
 
 func get_forward_direction() -> Vector3:
-	if _move_direction.length() > 0.08:
-		return _move_direction.normalized()
-	return Vector3(sin(_visual_root.rotation.y), 0.0, cos(_visual_root.rotation.y)).normalized()
+	return ( _visual_root.global_transform.basis * Vector3.FORWARD).normalized()
+
+func get_facing_direction() -> Vector3:
+	return get_forward_direction()
 
 func play_action(action: String, lock_seconds: float = -1.0) -> void:
 	if not _animation_player:
@@ -177,16 +186,35 @@ func _physics_process(delta: float) -> void:
 	velocity.z = _move_direction.z * current_speed
 	velocity.y -= 22.0 * delta
 	move_and_slide()
+	# Hard playable-area bounds stop AI and user players falling into the stands.
+	var bounded_position := global_position
+	bounded_position.x = clampf(bounded_position.x, -FIELD_LIMIT_X, FIELD_LIMIT_X)
+	bounded_position.z = clampf(bounded_position.z, -FIELD_LIMIT_Z, FIELD_LIMIT_Z)
+	if bounded_position != global_position:
+		global_position = bounded_position
+		velocity.x = 0.0 if absf(global_position.x) >= FIELD_LIMIT_X else velocity.x
+		velocity.z = 0.0 if absf(global_position.z) >= FIELD_LIMIT_Z else velocity.z
+	if global_position.y < -0.5:
+		bounded_position = global_position
+		bounded_position.y = 0.08
+		global_position = bounded_position
+		velocity.y = 0.0
 	if is_on_floor():
 		velocity.y = 0.0
 	if moving:
-		var target_yaw := atan2(_move_direction.x, _move_direction.z)
+		# Godot/glTF characters face -Z; use that convention for every movement direction.
+		var target_yaw := atan2(_move_direction.x, -_move_direction.z)
 		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_yaw, minf(delta * TURN_SPEED, 1.0))
 	if _wants_sprint and moving:
 		stamina = maxf(0.0, stamina - 13.0 * delta)
 	else:
 		stamina = minf(100.0, stamina + 6.0 * delta)
 	_update_animation(moving)
+	if _animation_player and _low_frequency_animation:
+		_animation_accumulator += delta
+		if _animation_accumulator >= 0.05:
+			_animation_player.advance(_animation_accumulator)
+			_animation_accumulator = 0.0
 	if _animation_player and _action_timer <= 0.0:
 		var gait_speed := RUN_SPEED if _wants_sprint else WALK_SPEED
 		_animation_player.speed_scale = clampf(current_speed / maxf(gait_speed, 0.1), 0.78, 1.38) if moving else 1.0
