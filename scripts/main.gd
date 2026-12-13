@@ -76,8 +76,8 @@ func _load_character_asset() -> void:
 
 func _run_gameplay_smoke_test() -> void:
 	await get_tree().process_frame
-	if model_scene == null:
-		push_error("CC0 animated footballer model was not imported.")
+	if model_scene == null or low_model_scene == null:
+		push_error("High/low CC0 footballer LOD models were not imported.")
 		get_tree().quit(1)
 		return
 	if all_players.size() != 6:
@@ -89,7 +89,19 @@ func _run_gameplay_smoke_test() -> void:
 		get_tree().quit(1)
 		return
 	var animation_names := controlled_player.get_animation_names()
-	print("FOOTBALL_RIVALS_ANIMATION_COUNT=", animation_names.size())
+	var low_animation_names := away_players[0].get_animation_names()
+	print("FOOTBALL_RIVALS_HIGH_DETAIL_ANIMATIONS=", animation_names.size())
+	print("FOOTBALL_RIVALS_LOW_DETAIL_ANIMATIONS=", low_animation_names.size())
+	print("FOOTBALL_RIVALS_RENDER_SCALE=", ProjectSettings.get_setting("rendering/scaling_3d/scale"))
+	print("FOOTBALL_RIVALS_CROWD_TARGET=504")
+	if home_players[2].role != "goalkeeper" or away_players[2].role != "goalkeeper":
+		push_error("Both teams must have goalkeeper AI.")
+		get_tree().quit(1)
+		return
+	if low_animation_names.size() != animation_names.size():
+		push_error("Low LOD model animation set does not match the player model.")
+		get_tree().quit(1)
+		return
 	for required_clip in ["idle", "jog", "dribble", "pass", "shoot", "sprint", "tackle", "header", "volley"]:
 		if not animation_names.has(required_clip):
 			push_error("Required animation missing: " + required_clip)
