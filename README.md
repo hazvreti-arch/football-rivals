@@ -5,9 +5,11 @@ A third-person 3v3 mobile football prototype built with Godot 4.3 Mobile rendere
 ## Gameplay foundation
 - Third-person follow camera behind the controlled footballer.
 - Analog movement stick, sprint, charged shot, pass, tackle and player switching.
-- 3v3 match with role-based striker/support/defender AI.
+- 3v3 match with striker, support and goalkeeper roles; teammate spacing and keeper reactions.
 - Ball physics, close-control dribble assist, pass targeting, shots and goal detection.
-- Stadium bowl, roof tiers, instanced crowd, floodlights, pitch markings and netted goals.
+- Stadium bowl, lower-cost instanced crowd, emissive floodlight housings, pitch markings and netted goals.
+- High-detail animated model for the human-controlled player; lower-detail animated LOD for five AI players.
+- Mobile render scale set to 0.8, glow/fog/realtime shadows and extra point lights disabled.
 - Fictional club identities: Northbridge Athletic vs Riverside Rovers.
 
 ## Player assets and licensing
