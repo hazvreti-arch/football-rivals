@@ -69,6 +69,12 @@ func _ready() -> void:
 	_create_player_label()
 	_play_locomotion("idle")
 
+
+func get_animation_names() -> PackedStringArray:
+	if not _animation_player:
+		return PackedStringArray()
+	return _animation_player.get_animation_list()
+
 func _build_visual_fallback() -> void:
 	var body := MeshInstance3D.new()
 	var capsule := CapsuleMesh.new()
