@@ -693,14 +693,13 @@ func _physics_process(delta: float) -> void:
 func _update_human_movement() -> void:
 	if not controlled_player or not analog_stick:
 		return
-	var camera_forward := -camera.global_transform.basis.z
-	camera_forward.y = 0.0
-	camera_forward = camera_forward.normalized()
-	var camera_right := camera.global_transform.basis.x
-	camera_right.y = 0.0
-	camera_right = camera_right.normalized()
-	var input_value := analog_stick.value
-	var direction := camera_right * input_value.x + camera_forward * -input_value.y
+	# Keep movement axes stable while the follow camera tracks the player.
+	# A camera that rotates from the joystick direction creates a feedback loop
+	# (right becomes forward every frame), which makes the player appear stuck.
+	var attack_forward := Vector3(0.0, 0.0, -1.0) if controlled_player.team_id == 0 else Vector3(0.0, 0.0, 1.0)
+	var field_right := Vector3.RIGHT
+	var input_value: Vector2 = analog_stick.value
+	var direction := field_right * input_value.x + attack_forward * -input_value.y
 	if direction.length() > 1.0:
 		direction = direction.normalized()
 	controlled_player.set_move_direction(direction, sprint_held)
@@ -901,12 +900,7 @@ func _on_stick_changed(_value: Vector2) -> void:
 func _update_camera(delta: float) -> void:
 	if not controlled_player:
 		return
-	var forward := controlled_player.get_forward_direction()
-	forward.y = 0.0
-	if forward.length() < 0.1:
-		forward = Vector3(0, 0, -1)
-	forward = forward.normalized()
-	var target := controlled_player.global_position + forward * 3.1 + Vector3.UP * 1.4
+	var forward := Vector3(0.0, 0.0, -1.0) if controlled_player.team_id == 0 else Vector3(0.0, 0.0, 1.0)
 	var desired_position := controlled_player.global_position - forward * 7.4 + Vector3.UP * 3.6
 	camera.global_position = camera.global_position.lerp(desired_position, minf(delta * 5.0, 1.0))
 	var look_target := controlled_player.global_position + forward * 5.0 + Vector3.UP * 1.2
