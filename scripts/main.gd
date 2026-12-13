@@ -98,6 +98,14 @@ func _run_gameplay_smoke_test() -> void:
 		push_error("Both teams must have goalkeeper AI.")
 		get_tree().quit(1)
 		return
+	if home_players[2].global_position.distance_to(Vector3(0, 0, FIELD_LENGTH * 0.5 - 2.5)) > 0.2:
+		push_error("Home goalkeeper did not reset into the goal area.")
+		get_tree().quit(1)
+		return
+	if away_players[2].global_position.distance_to(Vector3(0, 0, -FIELD_LENGTH * 0.5 + 2.5)) > 0.2:
+		push_error("Away goalkeeper did not reset into the goal area.")
+		get_tree().quit(1)
+		return
 	if low_animation_names.size() != animation_names.size():
 		push_error("Low LOD model animation set does not match the player model.")
 		get_tree().quit(1)
@@ -665,10 +673,10 @@ func _reset_positions() -> void:
 	ball.angular_velocity = Vector3.ZERO
 	home_players[0].global_position = Vector3(0, 0, 10.5)
 	home_players[1].global_position = Vector3(-5.2, 0, 7.0)
-	home_players[2].global_position = Vector3(5.2, 0, 7.0)
+	home_players[2].global_position = Vector3(0, 0, FIELD_LENGTH * 0.5 - 2.5)
 	away_players[0].global_position = Vector3(0, 0, -10.5)
 	away_players[1].global_position = Vector3(-5.2, 0, -7.0)
-	away_players[2].global_position = Vector3(5.2, 0, -7.0)
+	away_players[2].global_position = Vector3(0, 0, -FIELD_LENGTH * 0.5 + 2.5)
 	for actor in all_players:
 		actor.set_move_direction(Vector3.ZERO)
 	controlled_player = home_players[0]
