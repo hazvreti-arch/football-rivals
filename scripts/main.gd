@@ -196,7 +196,7 @@ func _build_stadium() -> void:
 		for row in range(9):
 			var depth := 4.0
 			var height := 0.48
-			var x := side * (stand_offset + float(row) * 0.53)
+			var x: float = side * (stand_offset + float(row) * 0.53)
 			var y := 0.38 + float(row) * 0.43
 			var seat_material := seat_a if row % 2 == 0 else seat_b
 			_add_box_mesh("StandTier", Vector3(depth, height, FIELD_LENGTH + 8.0), Vector3(x, y, 0), seat_material)
@@ -210,7 +210,7 @@ func _build_stadium() -> void:
 	# End stands behind both goals.
 	for end_sign in [-1.0, 1.0]:
 		for row in range(7):
-			var z := end_sign * (FIELD_LENGTH * 0.5 + 3.0 + float(row) * 0.5)
+			var z: float = end_sign * (FIELD_LENGTH * 0.5 + 3.0 + float(row) * 0.5)
 			var y := 0.34 + float(row) * 0.42
 			var material := seat_a if row % 2 == 0 else seat_b
 			_add_box_mesh("EndStandTier", Vector3(FIELD_WIDTH + 12.0, 0.42, 4.4), Vector3(0, y, z), material)
@@ -222,8 +222,8 @@ func _build_stadium() -> void:
 	# Floodlight masts and luminaires.
 	for x_sign in [-1.0, 1.0]:
 		for z_sign in [-1.0, 1.0]:
-			var x := x_sign * (FIELD_WIDTH * 0.5 + 12.5)
-			var z := z_sign * (FIELD_LENGTH * 0.5 + 10.0)
+			var x: float = x_sign * (FIELD_WIDTH * 0.5 + 12.5)
+			var z: float = z_sign * (FIELD_LENGTH * 0.5 + 10.0)
 			_add_cylinder("FloodlightMast", 0.18, 13.5, Vector3(x, 6.75, z), Color("#667984"))
 			var lamp := OmniLight3D.new()
 			lamp.position = Vector3(x, 13.4, z)
@@ -266,8 +266,8 @@ func _build_crowd(stand_offset: float) -> void:
 	for side in [-1.0, 1.0]:
 		for row in range(8):
 			for index in range(74):
-				var z := -FIELD_LENGTH * 0.5 - 2.0 + float(index) * (FIELD_LENGTH + 4.0) / 73.0
-				var x := side * (stand_offset - 1.7 + float(row) * 0.55)
+				var z: float = -FIELD_LENGTH * 0.5 - 2.0 + float(index) * (FIELD_LENGTH + 4.0) / 73.0
+				var x: float = side * (stand_offset - 1.7 + float(row) * 0.55)
 				var y := 1.05 + float(row) * 0.43 + randf_range(-0.04, 0.05)
 				var basis := Basis().rotated(Vector3.UP, randf_range(-0.14, 0.14))
 				basis = basis.scaled(Vector3(randf_range(0.82, 1.08), randf_range(0.9, 1.2), 1.0))
@@ -276,8 +276,8 @@ func _build_crowd(stand_offset: float) -> void:
 	for end_sign in [-1.0, 1.0]:
 		for row in range(6):
 			for index in range(46):
-				var x := -FIELD_WIDTH * 0.5 - 1.0 + float(index) * (FIELD_WIDTH + 2.0) / 45.0
-				var z := end_sign * (FIELD_LENGTH * 0.5 + 2.0 + float(row) * 0.5)
+				var x: float = -FIELD_WIDTH * 0.5 - 1.0 + float(index) * (FIELD_WIDTH + 2.0) / 45.0
+				var z: float = end_sign * (FIELD_LENGTH * 0.5 + 2.0 + float(row) * 0.5)
 				var y := 0.98 + float(row) * 0.42
 				positions.append(Transform3D(Basis(), Vector3(x, y, z)))
 				colors.append(palette[randi_range(0, palette.size() - 1)])
@@ -322,9 +322,6 @@ func _build_pitch() -> void:
 	grass.albedo_texture = grass_texture
 	grass.uv1_scale = Vector3(13.0, 20.0, 1.0)
 	grass.roughness = 0.97
-	grass.detail_enabled = true
-	grass.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_ADD
-	grass.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
 	var field := MeshInstance3D.new()
 	field.name = "GrassSurface"
 	field.mesh = turf
@@ -351,7 +348,7 @@ func _build_pitch() -> void:
 	_add_corner_marks(line_material)
 
 func _add_penalty_box(sign_value: float, material: Material) -> void:
-	var z := sign_value * (FIELD_LENGTH * 0.5 - 5.2)
+	var z: float = sign_value * (FIELD_LENGTH * 0.5 - 5.2)
 	var front_z := sign_value * (FIELD_LENGTH * 0.5 - 10.2)
 	_add_box_mesh("PenaltyLine", Vector3(13.0, 0.022, 0.075), Vector3(0, 0.03, front_z), material)
 	for x in [-6.5, 6.5]:
@@ -400,7 +397,7 @@ func _create_goal(z: float) -> void:
 	_add_box_mesh("GoalCrossbar", Vector3(width, 0.16, 0.16), Vector3(0, 2.45, z), white)
 	var net_mat := _make_material(Color("#d9e2df"), 0.78)
 	for i in range(13):
-		var x := -GOAL_HALF_WIDTH + float(i) * width / 12.0
+		var x: float = -GOAL_HALF_WIDTH + float(i) * width / 12.0
 		_add_box_mesh("GoalNetVertical", Vector3(0.025, 2.3, depth), Vector3(x, 1.15, z + (depth * 0.5 if z > 0 else -depth * 0.5)), net_mat)
 	for i in range(8):
 		var y := 0.16 + float(i) * 2.15 / 7.0
