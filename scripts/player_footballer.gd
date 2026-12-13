@@ -2,9 +2,9 @@ extends CharacterBody3D
 class_name FootballerActor
 
 const WALK_SPEED := 4.4
-const RUN_SPEED := 6.4
-const ACCELERATION := 19.0
-const TURN_SPEED := 10.0
+const RUN_SPEED := 7.0
+const ACCELERATION := 13.5
+const TURN_SPEED := 8.5
 
 var player_name := "Avery Cole"
 var shirt_number := 9
@@ -187,6 +187,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		stamina = minf(100.0, stamina + 6.0 * delta)
 	_update_animation(moving)
+	if _animation_player and _action_timer <= 0.0:
+		var gait_speed := RUN_SPEED if _wants_sprint else WALK_SPEED
+		_animation_player.speed_scale = clampf(current_speed / maxf(gait_speed, 0.1), 0.78, 1.38) if moving else 1.0
 
 func _update_animation(moving: bool) -> void:
 	if _action_timer > 0.0 or not _animation_player:
