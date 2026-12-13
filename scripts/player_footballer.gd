@@ -56,6 +56,7 @@ func _ready() -> void:
 
 	_visual_root = Node3D.new()
 	_visual_root.name = "AnimatedVisual"
+	_visual_root.rotation.y = PI if team_id == 0 else 0.0
 	add_child(_visual_root)
 	if _model_scene:
 		var model := _model_scene.instantiate()
