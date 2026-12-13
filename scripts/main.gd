@@ -688,7 +688,7 @@ func _input(event: InputEvent) -> void:
 		elif not event.pressed and event.index == camera_drag_finger:
 			camera_drag_finger = -1
 	elif event is InputEventScreenDrag and event.index == camera_drag_finger:
-		var drag_delta := event.position - last_camera_touch
+		var drag_delta: Vector2 = event.position - last_camera_touch
 		camera_yaw_offset = clampf(camera_yaw_offset - drag_delta.x * 0.006, -1.25, 1.25)
 		camera_pitch_offset = clampf(camera_pitch_offset + drag_delta.y * 0.003, -0.45, 0.65)
 		last_camera_touch = event.position
