@@ -9,6 +9,7 @@ const MATCH_SECONDS := 180.0
 const BALL_RADIUS := 0.34
 
 var model_scene: PackedScene
+var low_model_scene: PackedScene
 var home_players: Array[FootballerActor] = []
 var away_players: Array[FootballerActor] = []
 var all_players: Array[FootballerActor] = []
@@ -36,6 +37,8 @@ var timer_label: Label
 var status_label: Label
 var player_name_label: Label
 var stamina_bar: ProgressBar
+var fps_label: Label
+var fps_sample_timer := 0.0
 var shot_button: Button
 var sprint_button: Button
 
@@ -58,13 +61,16 @@ func _ready() -> void:
 		call_deferred("_run_gameplay_smoke_test")
 
 func _load_character_asset() -> void:
-	var asset_path := "res://assets/characters/player-01-match.glb"
-	if ResourceLoader.exists(asset_path):
-		model_scene = load(asset_path) as PackedScene
-	if not model_scene:
-		push_warning("Animated CC0 player model not found. Run scripts/fetch_assets.sh before exporting.")
+	var detailed_path := "res://assets/characters/player-01-match.glb"
+	var low_path := "res://assets/characters/player-01-low.glb"
+	if ResourceLoader.exists(detailed_path):
+		model_scene = load(detailed_path) as PackedScene
+	if ResourceLoader.exists(low_path):
+		low_model_scene = load(low_path) as PackedScene
+	if not model_scene or not low_model_scene:
+		push_warning("Footballer LOD assets are missing. Run scripts/fetch_assets.sh before exporting.")
 	else:
-		print("FOOTBALL_RIVALS_PLAYER_MODEL=loaded")
+		print("FOOTBALL_RIVALS_PLAYER_MODEL=high+low LOD loaded")
 
 func _run_gameplay_smoke_test() -> void:
 	await get_tree().process_frame
@@ -169,13 +175,9 @@ func _build_environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.72
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.22
-	env.fog_enabled = true
-	env.fog_light_color = Color("#9bb4c1")
-	env.fog_density = 0.003
+	env.glow_enabled = false
+	env.fog_enabled = false
 	world_environment.environment = env
 	add_child(world_environment)
 
@@ -183,8 +185,7 @@ func _build_environment() -> void:
 	sun.name = "StadiumKeyLight"
 	sun.rotation_degrees = Vector3(-47.0, -27.0, 0.0)
 	sun.light_energy = 1.05
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 90.0
+	sun.shadow_enabled = false
 	add_child(sun)
 
 func _build_stadium() -> void:
@@ -228,14 +229,7 @@ func _build_stadium() -> void:
 			var x: float = x_sign * (FIELD_WIDTH * 0.5 + 12.5)
 			var z: float = z_sign * (FIELD_LENGTH * 0.5 + 10.0)
 			_add_cylinder("FloodlightMast", 0.18, 13.5, Vector3(x, 6.75, z), Color("#667984"))
-			var lamp := OmniLight3D.new()
-			lamp.position = Vector3(x, 13.4, z)
-			lamp.light_color = Color("#e8f1ff")
-			lamp.light_energy = 5.0
-			lamp.omni_range = 39.0
-			lamp.shadow_enabled = false
-			add_child(lamp)
-			_add_box_mesh("FloodlightHousing", Vector3(2.2, 0.35, 0.8), Vector3(x, 13.4, z), _make_material(Color("#dce5e8"), 0.5, 0.15))
+			_add_box_mesh("FloodlightHousing", Vector3(2.2, 0.35, 0.8), Vector3(x, 13.4, z), _make_emissive_material(Color("#dce5e8"), Color("#b9d4e5")))
 
 	# Digital advertising boards on both touchlines.
 	for side in [-1.0, 1.0]:
@@ -267,9 +261,9 @@ func _build_crowd(stand_offset: float) -> void:
 		Color("#8a5c9a"), Color("#2f7085")
 	]
 	for side in [-1.0, 1.0]:
-		for row in range(8):
-			for index in range(74):
-				var z: float = -FIELD_LENGTH * 0.5 - 2.0 + float(index) * (FIELD_LENGTH + 4.0) / 73.0
+		for row in range(4):
+			for index in range(42):
+				var z: float = -FIELD_LENGTH * 0.5 - 2.0 + float(index) * (FIELD_LENGTH + 4.0) / 41.0
 				var x: float = side * (stand_offset - 1.7 + float(row) * 0.55)
 				var y := 1.05 + float(row) * 0.43 + randf_range(-0.04, 0.05)
 				var basis := Basis().rotated(Vector3.UP, randf_range(-0.14, 0.14))
@@ -277,9 +271,9 @@ func _build_crowd(stand_offset: float) -> void:
 				positions.append(Transform3D(basis, Vector3(x, y, z)))
 				colors.append(palette[randi_range(0, palette.size() - 1)])
 	for end_sign in [-1.0, 1.0]:
-		for row in range(6):
-			for index in range(46):
-				var x: float = -FIELD_WIDTH * 0.5 - 1.0 + float(index) * (FIELD_WIDTH + 2.0) / 45.0
+		for row in range(3):
+			for index in range(28):
+				var x: float = -FIELD_WIDTH * 0.5 - 1.0 + float(index) * (FIELD_WIDTH + 2.0) / 27.0
 				var z: float = end_sign * (FIELD_LENGTH * 0.5 + 2.0 + float(row) * 0.5)
 				var y := 0.98 + float(row) * 0.42
 				positions.append(Transform3D(Basis(), Vector3(x, y, z)))
@@ -312,18 +306,8 @@ func _build_pitch() -> void:
 
 	var turf := PlaneMesh.new()
 	turf.size = Vector2(FIELD_WIDTH, FIELD_LENGTH)
-	var grass_noise := FastNoiseLite.new()
-	grass_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	grass_noise.frequency = 0.14
-	grass_noise.fractal_octaves = 3
-	var grass_texture := NoiseTexture2D.new()
-	grass_texture.width = 512
-	grass_texture.height = 512
-	grass_texture.noise = grass_noise
 	var grass := StandardMaterial3D.new()
 	grass.albedo_color = Color("#39884d")
-	grass.albedo_texture = grass_texture
-	grass.uv1_scale = Vector3(13.0, 20.0, 1.0)
 	grass.roughness = 0.97
 	var field := MeshInstance3D.new()
 	field.name = "GrassSurface"
@@ -429,7 +413,8 @@ func _spawn_teams() -> void:
 
 func _spawn_player(display_name: String, number: int, team: int, role: String, kit: Color, shorts: Color, socks: Color, skin: Color, spawn_position: Vector3, human: bool = false) -> FootballerActor:
 	var actor := PLAYER_SCRIPT.new() as FootballerActor
-	actor.configure(model_scene, display_name, number, team, role, kit, shorts, socks, skin, human)
+	var actor_model: PackedScene = model_scene if human or low_model_scene == null else low_model_scene
+	actor.configure(actor_model, display_name, number, team, role, kit, shorts, socks, skin, human)
 	actor.position = spawn_position
 	add_child(actor)
 	return actor
@@ -527,6 +512,18 @@ func _build_hud() -> void:
 	status_label.anchor_bottom = 0.25
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(status_label)
+
+	fps_label = _make_label("FPS --", 13, Color("#d4e2e7"))
+	fps_label.anchor_left = 1.0
+	fps_label.anchor_right = 1.0
+	fps_label.anchor_top = 0.02
+	fps_label.anchor_bottom = 0.02
+	fps_label.offset_left = -96
+	fps_label.offset_right = -18
+	fps_label.offset_top = 16
+	fps_label.offset_bottom = 38
+	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(fps_label)
 
 	analog_stick = STICK_SCRIPT.new() as AnalogStick
 	analog_stick.anchor_left = 0.0
@@ -667,6 +664,11 @@ func _process(delta: float) -> void:
 	if not match_running:
 		return
 	time_left = maxf(0.0, time_left - delta)
+	fps_sample_timer -= delta
+	if fps_sample_timer <= 0.0:
+		fps_sample_timer = 0.5
+		if fps_label:
+			fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	action_cooldown = maxf(0.0, action_cooldown - delta)
 	goal_reset_lock = maxf(0.0, goal_reset_lock - delta)
 	ai_tick -= delta
