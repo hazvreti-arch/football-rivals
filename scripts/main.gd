@@ -717,7 +717,6 @@ func _reset_positions() -> void:
 	for actor in all_players:
 		actor.set_move_direction(Vector3.ZERO)
 	controlled_player = home_players[0]
-	controlled_player.rotation.y = PI
 
 func _process(delta: float) -> void:
 	if not match_running:
