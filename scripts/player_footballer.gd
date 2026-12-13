@@ -71,7 +71,7 @@ func _ready() -> void:
 		_apply_kit_materials(model)
 		_animation_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if _animation_player and _low_frequency_animation:
-			_animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_MANUAL
+			_animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	if not _animation_player:
 		_build_visual_fallback()
 	_create_player_label()
@@ -203,7 +203,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 	if moving:
 		# Godot/glTF characters face -Z; use that convention for every movement direction.
-		var target_yaw := atan2(_move_direction.x, -_move_direction.z)
+		var target_yaw := atan2(-_move_direction.x, -_move_direction.z)
 		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_yaw, minf(delta * TURN_SPEED, 1.0))
 	if _wants_sprint and moving:
 		stamina = maxf(0.0, stamina - 13.0 * delta)
