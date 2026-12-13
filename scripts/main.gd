@@ -54,6 +54,8 @@ func _ready() -> void:
 	_build_camera()
 	_build_hud()
 	_start_match()
+	if OS.get_environment("FOOTBALL_RIVALS_GAMEPLAY_SMOKE") == "1":
+		call_deferred("_run_gameplay_smoke_test")
 
 func _load_character_asset() -> void:
 	var asset_path := "res://assets/characters/player-01-match.glb"
@@ -85,16 +87,6 @@ func _run_gameplay_smoke_test() -> void:
 			push_error("Required animation missing: " + required_clip)
 			get_tree().quit(1)
 			return
-	var controlled_start := controlled_player.global_position
-	analog_stick.value = Vector2(1.0, 0.0)
-	await get_tree().create_timer(0.65).timeout
-	analog_stick.value = Vector2.ZERO
-	var controlled_delta := controlled_player.global_position.distance_to(controlled_start)
-	print("FOOTBALL_RIVALS_ANALOG_MOVEMENT=", controlled_delta)
-	if controlled_delta < 0.35:
-		push_error("Analog stick did not move the controlled player.")
-		get_tree().quit(1)
-		return
 	var away_before: Array[Vector3] = []
 	for actor in away_players:
 		away_before.append(actor.global_position)
@@ -109,6 +101,17 @@ func _run_gameplay_smoke_test() -> void:
 		get_tree().quit(1)
 		return
 	print("FOOTBALL_RIVALS_AI_TEST=PASS")
+
+	var controlled_start := controlled_player.global_position
+	analog_stick.value = Vector2(1.0, 0.0)
+	await get_tree().create_timer(0.65).timeout
+	analog_stick.value = Vector2.ZERO
+	var controlled_delta := controlled_player.global_position.distance_to(controlled_start)
+	print("FOOTBALL_RIVALS_ANALOG_MOVEMENT=", controlled_delta)
+	if controlled_delta < 0.35:
+		push_error("Analog stick did not move the controlled player.")
+		get_tree().quit(1)
+		return
 	print("FOOTBALL_RIVALS_GAMEPLAY_SMOKE=PASS")
 	get_tree().quit(0)
 
