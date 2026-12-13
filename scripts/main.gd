@@ -44,9 +44,14 @@ var sprint_button: Button
 
 var ai_cooldowns: Dictionary = {}
 var goal_flash_time := 0.0
+var camera_yaw_offset := 0.0
+var camera_pitch_offset := 0.0
+var camera_drag_finger := -1
+var last_camera_touch := Vector2.ZERO
+var ball_outside_timer := 0.0
 
 func _ready() -> void:
-	Engine.max_fps = 60
+	Engine.max_fps = 30
 	Engine.physics_ticks_per_second = 60
 	randomize()
 	_load_character_asset()
@@ -93,7 +98,7 @@ func _run_gameplay_smoke_test() -> void:
 	print("FOOTBALL_RIVALS_HIGH_DETAIL_ANIMATIONS=", animation_names.size())
 	print("FOOTBALL_RIVALS_LOW_DETAIL_ANIMATIONS=", low_animation_names.size())
 	print("FOOTBALL_RIVALS_RENDER_SCALE=", ProjectSettings.get_setting("rendering/scaling_3d/scale"))
-	print("FOOTBALL_RIVALS_CROWD_TARGET=504")
+	print("FOOTBALL_RIVALS_CROWD_TARGET=180")
 	if home_players[2].role != "goalkeeper" or away_players[2].role != "goalkeeper":
 		push_error("Both teams must have goalkeeper AI.")
 		get_tree().quit(1)
@@ -131,15 +136,31 @@ func _run_gameplay_smoke_test() -> void:
 	print("FOOTBALL_RIVALS_AI_TEST=PASS")
 
 	var controlled_start := controlled_player.global_position
+	analog_stick.value = Vector2(0.0, -1.0)
+	await get_tree().create_timer(0.45).timeout
+	var forward_facing := controlled_player.get_facing_direction()
+	if forward_facing.dot(Vector3(0.0, 0.0, -1.0)) < 0.75:
+		push_error("Player model is not facing the direction of travel.")
+		get_tree().quit(1)
+		return
 	analog_stick.value = Vector2(1.0, 0.0)
-	await get_tree().create_timer(0.65).timeout
+	await get_tree().create_timer(0.55).timeout
+	var right_facing := controlled_player.get_facing_direction()
 	analog_stick.value = Vector2.ZERO
 	var controlled_delta := controlled_player.global_position.distance_to(controlled_start)
 	print("FOOTBALL_RIVALS_ANALOG_MOVEMENT=", controlled_delta)
-	if controlled_delta < 0.35:
-		push_error("Analog stick did not move the controlled player.")
+	if controlled_delta < 0.5 or right_facing.dot(Vector3.RIGHT) < 0.7:
+		push_error("Camera-relative analog movement or player turning failed.")
 		get_tree().quit(1)
 		return
+	await get_tree().create_timer(1.0).timeout
+	for actor in all_players:
+		if actor.global_position.y < -0.1 or absf(actor.global_position.x) > 14.3 or absf(actor.global_position.z) > 21.3:
+			push_error("Player left the pitch bounds: " + actor.player_name)
+			get_tree().quit(1)
+			return
+	print("FOOTBALL_RIVALS_DIRECTION_TEST=PASS")
+	print("FOOTBALL_RIVALS_BOUNDS_TEST=PASS")
 	print("FOOTBALL_RIVALS_GAMEPLAY_SMOKE=PASS")
 	get_tree().quit(0)
 
@@ -283,9 +304,9 @@ func _build_crowd(stand_offset: float) -> void:
 		Color("#8a5c9a"), Color("#2f7085")
 	]
 	for side in [-1.0, 1.0]:
-		for row in range(4):
-			for index in range(42):
-				var z: float = -FIELD_LENGTH * 0.5 - 2.0 + float(index) * (FIELD_LENGTH + 4.0) / 41.0
+		for row in range(2):
+			for index in range(30):
+				var z: float = -FIELD_LENGTH * 0.5 - 2.0 + float(index) * (FIELD_LENGTH + 4.0) / 29.0
 				var x: float = side * (stand_offset - 1.7 + float(row) * 0.55)
 				var y := 1.05 + float(row) * 0.43 + randf_range(-0.04, 0.05)
 				var basis := Basis().rotated(Vector3.UP, randf_range(-0.14, 0.14))
@@ -293,9 +314,9 @@ func _build_crowd(stand_offset: float) -> void:
 				positions.append(Transform3D(basis, Vector3(x, y, z)))
 				colors.append(palette[randi_range(0, palette.size() - 1)])
 	for end_sign in [-1.0, 1.0]:
-		for row in range(3):
-			for index in range(28):
-				var x: float = -FIELD_WIDTH * 0.5 - 1.0 + float(index) * (FIELD_WIDTH + 2.0) / 27.0
+		for row in range(2):
+			for index in range(15):
+				var x: float = -FIELD_WIDTH * 0.5 - 1.0 + float(index) * (FIELD_WIDTH + 2.0) / 14.0
 				var z: float = end_sign * (FIELD_LENGTH * 0.5 + 2.0 + float(row) * 0.5)
 				var y := 0.98 + float(row) * 0.42
 				positions.append(Transform3D(Basis(), Vector3(x, y, z)))
@@ -436,7 +457,7 @@ func _spawn_teams() -> void:
 func _spawn_player(display_name: String, number: int, team: int, role: String, kit: Color, shorts: Color, socks: Color, skin: Color, spawn_position: Vector3, human: bool = false) -> FootballerActor:
 	var actor := PLAYER_SCRIPT.new() as FootballerActor
 	var actor_model: PackedScene = model_scene if human or low_model_scene == null else low_model_scene
-	actor.configure(actor_model, display_name, number, team, role, kit, shorts, socks, skin, human)
+	actor.configure(actor_model, display_name, number, team, role, kit, shorts, socks, skin, human, not human)
 	actor.position = spawn_position
 	add_child(actor)
 	return actor
@@ -658,10 +679,26 @@ func _make_action_button(parent: Control, title: String, horizontal_anchor: int,
 	parent.add_child(button)
 	return button
 
+func _input(event: InputEvent) -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		if event.pressed and camera_drag_finger == -1 and event.position.x > viewport_size.x * 0.46 and event.position.y < viewport_size.y * 0.62:
+			camera_drag_finger = event.index
+			last_camera_touch = event.position
+		elif not event.pressed and event.index == camera_drag_finger:
+			camera_drag_finger = -1
+	elif event is InputEventScreenDrag and event.index == camera_drag_finger:
+		var drag_delta := event.position - last_camera_touch
+		camera_yaw_offset = clampf(camera_yaw_offset - drag_delta.x * 0.006, -1.25, 1.25)
+		camera_pitch_offset = clampf(camera_pitch_offset + drag_delta.y * 0.003, -0.45, 0.65)
+		last_camera_touch = event.position
+
 func _start_match() -> void:
 	score_home = 0
 	score_away = 0
 	time_left = MATCH_SECONDS
+	camera_yaw_offset = 0.0
+	camera_pitch_offset = 0.0
 	match_running = true
 	status_label.text = "KICK OFF"
 	_reset_positions()
@@ -713,17 +750,20 @@ func _physics_process(delta: float) -> void:
 	_update_ball_proximity()
 	_update_dribble_assist(delta)
 	_check_goal()
+	_keep_ball_in_play()
 
 func _update_human_movement() -> void:
 	if not controlled_player or not analog_stick:
 		return
-	# Keep movement axes stable while the follow camera tracks the player.
-	# A camera that rotates from the joystick direction creates a feedback loop
-	# (right becomes forward every frame), which makes the player appear stuck.
-	var attack_forward := Vector3(0.0, 0.0, -1.0) if controlled_player.team_id == 0 else Vector3(0.0, 0.0, 1.0)
-	var field_right := Vector3.RIGHT
+	# Camera-relative movement: stick up always moves toward the top of the view.
+	var camera_forward := -camera.global_transform.basis.z
+	camera_forward.y = 0.0
+	camera_forward = camera_forward.normalized()
+	var camera_right := camera.global_transform.basis.x
+	camera_right.y = 0.0
+	camera_right = camera_right.normalized()
 	var input_value: Vector2 = analog_stick.value
-	var direction := field_right * input_value.x + attack_forward * -input_value.y
+	var direction := camera_right * input_value.x + camera_forward * -input_value.y
 	if direction.length() > 1.0:
 		direction = direction.normalized()
 	controlled_player.set_move_direction(direction, sprint_held)
@@ -743,7 +783,7 @@ func _update_ai_actor(actor: FootballerActor) -> void:
 	var closest_own := _closest_to_ball(own_team)
 	var closest_opponent := _closest_to_ball(opponents)
 	var target := actor.global_position
-	var should_chase := actor == closest_own or (actor.role == "striker" and my_distance < 12.0)
+	var should_chase := actor.role != "goalkeeper" and (actor == closest_own or (actor.role == "striker" and my_distance < 12.0))
 
 	if should_chase:
 		target = ball.global_position
@@ -764,6 +804,8 @@ func _update_ai_actor(actor: FootballerActor) -> void:
 	else:
 		target = ball.global_position + Vector3(-attack_direction * 4.5, 0, attack_direction * 4.0)
 
+	target.x = clampf(target.x, -13.65, 13.65)
+	target.z = clampf(target.z, -20.65, 20.65)
 	var to_target := target - actor.global_position
 	to_target.y = 0.0
 	var direction := to_target.normalized() if to_target.length() > 0.5 else Vector3.ZERO
@@ -946,11 +988,30 @@ func _on_stick_changed(_value: Vector2) -> void:
 func _update_camera(delta: float) -> void:
 	if not controlled_player:
 		return
-	var forward := Vector3(0.0, 0.0, -1.0) if controlled_player.team_id == 0 else Vector3(0.0, 0.0, 1.0)
-	var desired_position := controlled_player.global_position - forward * 7.4 + Vector3.UP * 3.6
-	camera.global_position = camera.global_position.lerp(desired_position, minf(delta * 5.0, 1.0))
-	var look_target := controlled_player.global_position + forward * 5.0 + Vector3.UP * 1.2
+	var attack_forward := Vector3(0.0, 0.0, -1.0) if controlled_player.team_id == 0 else Vector3(0.0, 0.0, 1.0)
+	var forward := attack_forward.rotated(Vector3.UP, camera_yaw_offset).normalized()
+	var desired_position := controlled_player.global_position - forward * 7.4 + Vector3.UP * (3.6 + camera_pitch_offset * 2.0)
+	camera.global_position = camera.global_position.lerp(desired_position, minf(delta * 6.5, 1.0))
+	var look_target := controlled_player.global_position + forward * 5.0 + Vector3.UP * (1.15 - camera_pitch_offset * 0.45)
 	camera.look_at(look_target, Vector3.UP)
+
+func _keep_ball_in_play() -> void:
+	if goal_reset_lock > 0.0:
+		return
+	if absf(ball.global_position.x) > FIELD_WIDTH * 0.5 + 1.0 or absf(ball.global_position.z) > FIELD_LENGTH * 0.5 + 3.0:
+		ball_outside_timer += get_physics_process_delta_time()
+		if ball_outside_timer > 0.25:
+			var reset_position := ball.global_position
+			reset_position.x = clampf(reset_position.x, -FIELD_WIDTH * 0.5 + 0.5, FIELD_WIDTH * 0.5 - 0.5)
+			reset_position.z = clampf(reset_position.z, -FIELD_LENGTH * 0.5 + 0.5, FIELD_LENGTH * 0.5 - 0.5)
+			reset_position.y = BALL_RADIUS + 0.08
+			ball.global_position = reset_position
+			ball.linear_velocity = Vector3.ZERO
+			ball.angular_velocity = Vector3.ZERO
+			ball_outside_timer = 0.0
+			status_label.text = "TOP OYUNDA KALSIN"
+	else:
+		ball_outside_timer = 0.0
 
 func _check_goal() -> void:
 	if goal_reset_lock > 0.0:
