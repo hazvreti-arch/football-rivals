@@ -64,6 +64,54 @@ func _load_character_asset() -> void:
 	else:
 		print("FOOTBALL_RIVALS_PLAYER_MODEL=loaded")
 
+func _run_gameplay_smoke_test() -> void:
+	await get_tree().process_frame
+	if model_scene == null:
+		push_error("CC0 animated footballer model was not imported.")
+		get_tree().quit(1)
+		return
+	if all_players.size() != 6:
+		push_error("Expected six match players.")
+		get_tree().quit(1)
+		return
+	if not analog_stick or not analog_stick.visible:
+		push_error("Analog stick is not visible.")
+		get_tree().quit(1)
+		return
+	var animation_names := controlled_player.get_animation_names()
+	print("FOOTBALL_RIVALS_ANIMATION_COUNT=", animation_names.size())
+	for required_clip in ["idle", "jog", "dribble", "pass", "shoot", "sprint", "tackle", "header", "volley"]:
+		if not animation_names.has(required_clip):
+			push_error("Required animation missing: " + required_clip)
+			get_tree().quit(1)
+			return
+	var controlled_start := controlled_player.global_position
+	analog_stick.value = Vector2(1.0, 0.0)
+	await get_tree().create_timer(0.65).timeout
+	analog_stick.value = Vector2.ZERO
+	var controlled_delta := controlled_player.global_position.distance_to(controlled_start)
+	print("FOOTBALL_RIVALS_ANALOG_MOVEMENT=", controlled_delta)
+	if controlled_delta < 0.35:
+		push_error("Analog stick did not move the controlled player.")
+		get_tree().quit(1)
+		return
+	var away_before: Array[Vector3] = []
+	for actor in away_players:
+		away_before.append(actor.global_position)
+	await get_tree().create_timer(0.8).timeout
+	var ai_moved := false
+	for i in range(away_players.size()):
+		if away_players[i].global_position.distance_to(away_before[i]) > 0.3:
+			ai_moved = true
+			break
+	if not ai_moved:
+		push_error("Tactical AI did not move any away player.")
+		get_tree().quit(1)
+		return
+	print("FOOTBALL_RIVALS_AI_TEST=PASS")
+	print("FOOTBALL_RIVALS_GAMEPLAY_SMOKE=PASS")
+	get_tree().quit(0)
+
 func _make_material(color: Color, roughness_value: float = 0.82, metallic_value: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
@@ -307,12 +355,11 @@ func _add_penalty_box(sign_value: float, material: Material) -> void:
 	var front_z := sign_value * (FIELD_LENGTH * 0.5 - 10.2)
 	_add_box_mesh("PenaltyLine", Vector3(13.0, 0.022, 0.075), Vector3(0, 0.03, front_z), material)
 	for x in [-6.5, 6.5]:
-		_add_box_mesh("PenaltySide", Vector3(0.075, 0.022, 5.2), Vector3(x, 0.03, z), material)
+		_add_box_mesh("PenaltySide", Vector3(0.075, 0.022, 10.2), Vector3(x, 0.03, z), material)
 	var goal_area_z := sign_value * (FIELD_LENGTH * 0.5 - 1.8)
 	_add_box_mesh("SixYardFront", Vector3(7.2, 0.022, 0.075), Vector3(0, 0.03, sign_value * (FIELD_LENGTH * 0.5 - 3.6)), material)
 	for x in [-3.6, 3.6]:
-		_add_box_mesh("SixYardSide", Vector3(0.075, 0.022, 1.8), Vector3(x, 0.03, goal_area_z), material)
-	_add_box_mesh("GoalLineBox", Vector3(7.2, 0.022, 0.075), Vector3(0, 0.03, sign_value * (FIELD_LENGTH * 0.5 - 3.6)), material)
+		_add_box_mesh("SixYardSide", Vector3(0.075, 0.022, 3.6), Vector3(x, 0.03, goal_area_z), material)
 
 func _add_center_circle(material: Material) -> void:
 	var circle := MeshInstance3D.new()
@@ -322,7 +369,6 @@ func _add_center_circle(material: Material) -> void:
 	torus.ring_segments = 96
 	torus.radial_segments = 6
 	circle.mesh = torus
-	circle.rotation_degrees.x = 90.0
 	circle.position.y = 0.03
 	circle.material_override = material
 	add_child(circle)
@@ -337,7 +383,6 @@ func _add_corner_marks(material: Material) -> void:
 			arc.ring_segments = 24
 			arc.radial_segments = 4
 			post.mesh = arc
-			post.rotation_degrees.x = 90.0
 			post.position = Vector3(x * (FIELD_WIDTH * 0.5 - 0.55), 0.03, z * (FIELD_LENGTH * 0.5 - 0.55))
 			post.material_override = material
 			add_child(post)
@@ -356,7 +401,7 @@ func _create_goal(z: float) -> void:
 	var net_mat := _make_material(Color("#d9e2df"), 0.78)
 	for i in range(13):
 		var x := -GOAL_HALF_WIDTH + float(i) * width / 12.0
-		_add_box_mesh("GoalNetVertical", Vector3(0.025, 2.3, depth), Vector3(x, 1.15, z + (depth * 0.5 if z < 0 else -depth * 0.5)), net_mat)
+		_add_box_mesh("GoalNetVertical", Vector3(0.025, 2.3, depth), Vector3(x, 1.15, z + (depth * 0.5 if z > 0 else -depth * 0.5)), net_mat)
 	for i in range(8):
 		var y := 0.16 + float(i) * 2.15 / 7.0
 		_add_box_mesh("GoalNetHorizontal", Vector3(width, 0.025, depth), Vector3(0, y, z + (depth * 0.5 if z < 0 else -depth * 0.5)), net_mat)
@@ -387,7 +432,6 @@ func _spawn_player(display_name: String, number: int, team: int, role: String, k
 	actor.configure(model_scene, display_name, number, team, role, kit, shorts, socks, skin, human)
 	actor.position = spawn_position
 	add_child(actor)
-	actor.rotation.y = PI if team == 0 else 0.0
 	return actor
 
 func _build_ball() -> void:
