@@ -364,7 +364,7 @@ func _add_center_circle(material: Material) -> void:
 	torus.inner_radius = 5.85
 	torus.outer_radius = 5.92
 	torus.ring_segments = 96
-	torus.radial_segments = 6
+	torus.rings = 6
 	circle.mesh = torus
 	circle.position.y = 0.03
 	circle.material_override = material
@@ -378,7 +378,7 @@ func _add_corner_marks(material: Material) -> void:
 			arc.inner_radius = 0.42
 			arc.outer_radius = 0.49
 			arc.ring_segments = 24
-			arc.radial_segments = 4
+			arc.rings = 4
 			post.mesh = arc
 			post.position = Vector3(x * (FIELD_WIDTH * 0.5 - 0.55), 0.03, z * (FIELD_LENGTH * 0.5 - 0.55))
 			post.material_override = material
