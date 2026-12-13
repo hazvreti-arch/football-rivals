@@ -107,9 +107,9 @@ func _apply_kit_materials(model: Node) -> void:
 			var original := mesh_instance.mesh.surface_get_material(surface)
 			if not original:
 				continue
-			var material_name := original.resource_name.to_lower()
-			var surface_name := mesh_instance.mesh.surface_get_name(surface).to_lower()
-			var key := material_name + " " + surface_name
+			var material_name: String = original.resource_name.to_lower()
+			var surface_name: String = mesh_instance.mesh.surface_get_name(surface).to_lower()
+			var key: String = material_name + " " + surface_name
 			var replacement := original.duplicate() as StandardMaterial3D
 			if not replacement:
 				continue
