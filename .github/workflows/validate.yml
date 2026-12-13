@@ -1,4 +1,4 @@
-name: Godot project validation
+name: Godot gameplay validation
 
 on:
   push:
@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Download pinned CC0 player assets
+        run: bash scripts/fetch_assets.sh
       - name: Import and parse project
         run: |
           godot --headless --editor --path . --quit > /tmp/godot-import.log 2>&1 || { cat /tmp/godot-import.log; exit 1; }
@@ -22,9 +24,9 @@ jobs:
             echo "Godot script parse/import errors detected"
             exit 1
           fi
-      - name: Smoke run and simulate movement
+      - name: Run gameplay smoke tests
         run: |
-          FOOTBALL_RIVALS_SMOKE=1 godot --headless --path . --quit-after 180 > /tmp/godot-smoke.log 2>&1 || { cat /tmp/godot-smoke.log; exit 1; }
+          FOOTBALL_RIVALS_GAMEPLAY_SMOKE=1 godot --headless --path . --quit-after 300 > /tmp/godot-smoke.log 2>&1 || { cat /tmp/godot-smoke.log; exit 1; }
           cat /tmp/godot-smoke.log
           if grep -Eq 'SCRIPT ERROR|Failed to load script' /tmp/godot-smoke.log; then
             echo "Godot script runtime errors detected"
@@ -34,4 +36,4 @@ jobs:
             echo "Unexpected Godot runtime error detected"
             exit 1
           fi
-          grep -q 'FOOTBALL_RIVALS_CONTROL_SMOKE=PASS' /tmp/godot-smoke.log
+          grep -q 'FOOTBALL_RIVALS_GAMEPLAY_SMOKE=PASS' /tmp/godot-smoke.log
