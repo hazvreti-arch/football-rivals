@@ -64,6 +64,45 @@ func _load_character_asset() -> void:
 	else:
 		print("FOOTBALL_RIVALS_PLAYER_MODEL=loaded")
 
+func _make_material(color: Color, roughness_value: float = 0.82, metallic_value: float = 0.0) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness_value
+	material.metallic = metallic_value
+	return material
+
+func _make_emissive_material(color: Color, glow_color: Color) -> StandardMaterial3D:
+	var material := _make_material(color, 0.45, 0.12)
+	material.emission_enabled = true
+	material.emission = glow_color
+	material.emission_energy_multiplier = 0.75
+	return material
+
+func _add_box_mesh(object_name: String, dimensions: Vector3, world_position: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = object_name
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	instance.mesh = mesh
+	instance.position = world_position
+	instance.material_override = material
+	add_child(instance)
+	return instance
+
+func _add_cylinder(object_name: String, radius: float, height_value: float, world_position: Vector3, color: Color) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = object_name
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height_value
+	mesh.radial_segments = 16
+	instance.mesh = mesh
+	instance.position = world_position
+	instance.material_override = _make_material(color, 0.42, 0.25)
+	add_child(instance)
+	return instance
+
 func _build_environment() -> void:
 	world_environment = WorldEnvironment.new()
 	var env := Environment.new()
@@ -248,7 +287,7 @@ func _build_pitch() -> void:
 	# Alternating mowing strips are subtle, not the flat neon green from the prototype.
 	for row in range(10):
 		var tint := Color(1.035, 1.055, 1.025, 1.0) if row % 2 == 0 else Color(0.95, 0.98, 0.96, 1.0)
-		var strip_mat := _make_material(Color("#3a8e52") * tint, 0.98)
+		var strip_mat := _make_material((Color("#3f9254") if row % 2 == 0 else Color("#327e49")), 0.98)
 		_add_box_mesh("MowingStrip", Vector3(FIELD_WIDTH, 0.006, FIELD_LENGTH / 10.0), Vector3(0, 0.009, -FIELD_LENGTH * 0.5 + FIELD_LENGTH / 20.0 + float(row) * FIELD_LENGTH / 10.0), strip_mat)
 
 	var line_material := _make_material(Color("#f0f3eb"), 0.88)
@@ -273,7 +312,7 @@ func _add_penalty_box(sign_value: float, material: Material) -> void:
 	_add_box_mesh("SixYardFront", Vector3(7.2, 0.022, 0.075), Vector3(0, 0.03, sign_value * (FIELD_LENGTH * 0.5 - 3.6)), material)
 	for x in [-3.6, 3.6]:
 		_add_box_mesh("SixYardSide", Vector3(0.075, 0.022, 1.8), Vector3(x, 0.03, goal_area_z), material)
-	_add_box_mesh("GoalLineBox", Vector3(7.2, 0.022, 0.075), Vector3(0, 0.03, sign_value * FIELD_LENGTH * 0.5, 0), material)
+	_add_box_mesh("GoalLineBox", Vector3(7.2, 0.022, 0.075), Vector3(0, 0.03, sign_value * (FIELD_LENGTH * 0.5 - 3.6)), material)
 
 func _add_center_circle(material: Material) -> void:
 	var circle := MeshInstance3D.new()
@@ -701,7 +740,7 @@ func _best_pass_target(actor: FootballerActor, teammates: Array[FootballerActor]
 		var distance := actor.global_position.distance_to(teammate.global_position)
 		if distance < 3.0 or distance > 21.0:
 			continue
-		var progress := actor.team_id == 0 if teammate.global_position.z < actor.global_position.z else teammate.global_position.z > actor.global_position.z
+		var progress := (teammate.global_position.z < actor.global_position.z) if actor.team_id == 0 else (teammate.global_position.z > actor.global_position.z)
 		var score := (24.0 - distance) + (5.0 if progress else 0.0) - absf(teammate.global_position.x) * 0.08
 		if score > best_score:
 			best_score = score
@@ -851,6 +890,11 @@ func _goal_scored(message: String) -> void:
 		return
 	_reset_positions()
 
+func _restart_match(overlay: PanelContainer) -> void:
+	if is_instance_valid(overlay):
+		overlay.queue_free()
+	_start_match()
+
 func _finish_match() -> void:
 	match_running = false
 	status_label.text = "MAÇ BİTTİ"
@@ -878,7 +922,7 @@ func _finish_match() -> void:
 	replay.anchor_top = 0
 	replay.anchor_bottom = 0
 	replay.custom_minimum_size = Vector2(230, 48)
-	replay.pressed.connect(func(): overlay.queue_free(); _start_match())
+	replay.pressed.connect(_restart_match.bind(overlay))
 
 func _update_hud() -> void:
 	score_label.text = "NORTHBRIDGE  %d  -  %d  RIVERSIDE" % [score_home, score_away]
