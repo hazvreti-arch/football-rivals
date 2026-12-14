@@ -236,15 +236,15 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("#16354c")
-	sky_material.sky_horizon_color = Color("#9bb4c1")
+	sky_material.sky_top_color = Color("#31546b")
+	sky_material.sky_horizon_color = Color("#b2c2c9")
 	sky_material.ground_bottom_color = Color("#111b23")
 	sky_material.ground_horizon_color = Color("#566b71")
 	sky_material.sun_angle_max = 18.0
 	sky.sky_material = sky_material
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.72
+	env.ambient_light_energy = 0.58
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = false
 	env.fog_enabled = false
@@ -254,7 +254,7 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "StadiumKeyLight"
 	sun.rotation_degrees = Vector3(-47.0, -27.0, 0.0)
-	sun.light_energy = 1.05
+	sun.light_energy = 1.15
 	sun.shadow_enabled = false
 	add_child(sun)
 
@@ -417,12 +417,6 @@ func _build_pitch() -> void:
 	field.material_override = grass_material
 	add_child(field)
 	
-	# Two shared materials keep mowing strips batched into a tiny number of draw calls.
-	var strip_a := _make_material(Color("#246b3d"), 0.98)
-	var strip_b := _make_material(Color("#2d7946"), 0.98)
-	for row in range(10):
-		var strip_mat := strip_a if row % 2 == 0 else strip_b
-		_add_box_mesh("MowingStrip", Vector3(FIELD_WIDTH, 0.006, FIELD_LENGTH / 10.0), Vector3(0, 0.009, -FIELD_LENGTH * 0.5 + FIELD_LENGTH / 20.0 + float(row) * FIELD_LENGTH / 10.0), strip_mat)
 	var line_material := _make_material(Color("#f0f3eb"), 0.88)
 	_add_box_mesh("HalfwayLine", Vector3(FIELD_WIDTH, 0.022, 0.075), Vector3(0, 0.025, 0), line_material)
 	_add_box_mesh("TouchlineLeft", Vector3(0.075, 0.022, FIELD_LENGTH), Vector3(-FIELD_WIDTH * 0.5, 0.025, 0), line_material)
