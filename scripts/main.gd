@@ -31,6 +31,9 @@ var action_cooldown := 0.0
 var ai_tick := 0.0
 var goal_reset_lock := 0.0
 var crowd_multimesh_instance: MultiMeshInstance3D
+var _box_batches: Dictionary = {}
+var dynamic_render_scale := 0.78
+var _fps_average := 30.0
 
 var score_label: Label
 var timer_label: Label
@@ -53,12 +56,14 @@ var ball_outside_timer := 0.0
 func _ready() -> void:
 	Engine.max_fps = 30
 	Engine.physics_ticks_per_second = 60
+	Engine.physics_ticks_per_second = 60
 	randomize()
 	_load_character_asset()
 	_build_environment()
 	_build_stadium()
 	_build_pitch()
 	_build_goals()
+	_flush_box_batches()
 	_spawn_teams()
 	_build_ball()
 	_build_camera()
@@ -179,15 +184,37 @@ func _make_emissive_material(color: Color, glow_color: Color) -> StandardMateria
 	return material
 
 func _add_box_mesh(object_name: String, dimensions: Vector3, world_position: Vector3, material: Material) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = object_name
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	instance.mesh = mesh
-	instance.position = world_position
-	instance.material_override = material
-	add_child(instance)
-	return instance
+	# Queue unit-box instances by material. A few MultiMeshes replace dozens of nodes/draw calls.
+	var key := material.get_instance_id()
+	if not _box_batches.has(key):
+		_box_batches[key] = {"material": material, "transforms": []}
+	var batch: Dictionary = _box_batches[key]
+	var transforms: Array = batch["transforms"]
+	transforms.append(Transform3D(Basis().scaled(dimensions), world_position))
+	batch["transforms"] = transforms
+	_box_batches[key] = batch
+	var marker := MeshInstance3D.new()
+	marker.name = object_name
+	return marker
+
+func _flush_box_batches() -> void:
+	var unit_box := BoxMesh.new()
+	unit_box.size = Vector3.ONE
+	for key in _box_batches.keys():
+		var batch: Dictionary = _box_batches[key]
+		var transforms: Array = batch["transforms"]
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = unit_box
+		multi.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			multi.set_instance_transform(i, transforms[i])
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = multi
+		instance.material_override = batch["material"]
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(instance)
+	_box_batches.clear()
 
 func _add_cylinder(object_name: String, radius: float, height_value: float, world_position: Vector3, color: Color) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
@@ -284,57 +311,74 @@ func _build_stadium() -> void:
 		board_label.pixel_size = 0.008
 		board_label.modulate = Color("#e8ffff")
 		board_label.position = Vector3(side * (FIELD_WIDTH * 0.5 + 0.4), 1.2, 0)
-		board_label.rotation.y = PI * 0.5 if side > 0 else -PI * 0.5
+		board_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		add_child(board_label)
 
 func _build_crowd(stand_offset: float) -> void:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = true
-	var spectator_mesh := CapsuleMesh.new()
-	spectator_mesh.radius = 0.14
-	spectator_mesh.height = 0.58
-	multimesh.mesh = spectator_mesh
-
-	var positions: Array[Transform3D] = []
+	# Flat, lit human silhouettes: one quad mesh and one MultiMesh draw per stand section.
+	# This replaces hundreds of individual 3D capsules while keeping the stands populated.
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.52, 0.96)
+	var crowd_shader := Shader.new()
+	crowd_shader.code = """
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque;
+void fragment() {
+	vec2 p = UV;
+	float head = 1.0 - smoothstep(0.075, 0.095, distance(p, vec2(0.5, 0.83)));
+	float torso_width = mix(0.13, 0.22, smoothstep(0.18, 0.76, p.y));
+	float torso = step(0.20, p.y) * (1.0 - step(0.76, p.y)) * (1.0 - smoothstep(torso_width - 0.025, torso_width, abs(p.x - 0.5)));
+	float arms = step(0.28, p.y) * (1.0 - step(0.66, p.y)) * (1.0 - smoothstep(0.22, 0.25, abs(p.x - 0.5)));
+	float legs = (1.0 - step(0.22, p.y)) * (1.0 - smoothstep(0.10, 0.13, abs(p.x - 0.5)));
+	float silhouette = max(max(head, torso), max(arms, legs));
+	if (silhouette < 0.5) discard;
+	ALBEDO = COLOR.rgb * mix(0.78, 1.04, p.y);
+	ROUGHNESS = 0.95;
+}
+"""
+	var crowd_material := ShaderMaterial.new()
+	crowd_material.shader = crowd_shader
+	var instance := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
-	var palette := [
-		Color("#d5e2e6"), Color("#182f4c"), Color("#b64237"),
-		Color("#d7a94d"), Color("#356c58"), Color("#e9e9df"),
-		Color("#8a5c9a"), Color("#2f7085")
+	var palette: Array[Color] = [
+		Color("#d9e0e0"), Color("#203653"), Color("#a7473e"),
+		Color("#c9a45d"), Color("#38644f"), Color("#efeee5"),
+		Color("#795b86"), Color("#367184"), Color("#6f7b85")
 	]
 	for side in [-1.0, 1.0]:
 		for row in range(2):
 			for index in range(30):
 				var z: float = -FIELD_LENGTH * 0.5 - 2.0 + float(index) * (FIELD_LENGTH + 4.0) / 29.0
-				var x: float = side * (stand_offset - 1.7 + float(row) * 0.55)
-				var y := 1.05 + float(row) * 0.43 + randf_range(-0.04, 0.05)
-				var basis := Basis().rotated(Vector3.UP, randf_range(-0.14, 0.14))
-				basis = basis.scaled(Vector3(randf_range(0.82, 1.08), randf_range(0.9, 1.2), 1.0))
-				positions.append(Transform3D(basis, Vector3(x, y, z)))
+				var x: float = side * (stand_offset - 1.7 + float(row) * 0.72)
+				var y: float = 1.00 + float(row) * 0.52 + randf_range(-0.025, 0.025)
+				var yaw: float = -PI * 0.5 if side > 0.0 else PI * 0.5
+				var basis := Basis().rotated(Vector3.UP, yaw).scaled(Vector3(1.0, 1.0, 1.0))
+				transforms.append(Transform3D(basis, Vector3(x, y, z)))
 				colors.append(palette[randi_range(0, palette.size() - 1)])
 	for end_sign in [-1.0, 1.0]:
 		for row in range(2):
 			for index in range(15):
 				var x: float = -FIELD_WIDTH * 0.5 - 1.0 + float(index) * (FIELD_WIDTH + 2.0) / 14.0
-				var z: float = end_sign * (FIELD_LENGTH * 0.5 + 2.0 + float(row) * 0.5)
-				var y := 0.98 + float(row) * 0.42
-				positions.append(Transform3D(Basis(), Vector3(x, y, z)))
+				var z: float = end_sign * (FIELD_LENGTH * 0.5 + 2.0 + float(row) * 0.68)
+				var y: float = 0.94 + float(row) * 0.48
+				var yaw: float = PI if end_sign > 0.0 else 0.0
+				transforms.append(Transform3D(Basis().rotated(Vector3.UP, yaw), Vector3(x, y, z)))
 				colors.append(palette[randi_range(0, palette.size() - 1)])
-
-	multimesh.instance_count = positions.size()
-	for i in range(positions.size()):
-		multimesh.set_instance_transform(i, positions[i])
-		multimesh.set_instance_color(i, colors[i])
-	var crowd_material := StandardMaterial3D.new()
-	crowd_material.vertex_color_use_as_albedo = true
-	crowd_material.roughness = 0.88
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = multimesh
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+		mm.set_instance_color(i, colors[i])
+	instance.multimesh = mm
 	instance.material_override = crowd_material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
 	crowd_multimesh_instance = instance
-	print("FOOTBALL_RIVALS_CROWD_INSTANCES=", positions.size())
+	print("FOOTBALL_RIVALS_CROWD_INSTANCES=", transforms.size())
 
 func _build_pitch() -> void:
 	var floor_body := StaticBody3D.new()
@@ -349,22 +393,36 @@ func _build_pitch() -> void:
 
 	var turf := PlaneMesh.new()
 	turf.size = Vector2(FIELD_WIDTH, FIELD_LENGTH)
-	var grass := StandardMaterial3D.new()
-	grass.albedo_color = Color("#39884d")
-	grass.roughness = 0.97
+		var grass_shader := Shader.new()
+	grass_shader.code = """
+	shader_type spatial;
+	void fragment() {
+	vec2 uv = UV * vec2(1.0, 1.0);
+	float stripe = mod(floor(uv.y * 10.0), 2.0);
+	float grain = fract(sin(dot(floor(uv * vec2(280.0, 150.0)), vec2(127.1, 311.7))) * 43758.5453);
+	vec3 dark_grass = vec3(0.025, 0.145, 0.072);
+	vec3 light_grass = vec3(0.035, 0.185, 0.088);
+	vec3 turf_color = mix(dark_grass, light_grass, stripe * 0.42 + 0.24);
+	turf_color *= 0.94 + grain * 0.10;
+	ALBEDO = turf_color;
+	ROUGHNESS = 0.98;
+	}
+	"""
+	var grass_material := ShaderMaterial.new()
+	grass_material.shader = grass_shader
 	var field := MeshInstance3D.new()
 	field.name = "GrassSurface"
 	field.mesh = turf
 	field.position.y = 0.0
-	field.material_override = grass
+	field.material_override = grass_material
 	add_child(field)
-
-	# Alternating mowing strips are subtle, not the flat neon green from the prototype.
+	
+	# Two shared materials keep mowing strips batched into a tiny number of draw calls.
+	var strip_a := _make_material(Color("#246b3d"), 0.98)
+	var strip_b := _make_material(Color("#2d7946"), 0.98)
 	for row in range(10):
-		var tint := Color(1.035, 1.055, 1.025, 1.0) if row % 2 == 0 else Color(0.95, 0.98, 0.96, 1.0)
-		var strip_mat := _make_material((Color("#3f9254") if row % 2 == 0 else Color("#327e49")), 0.98)
+		var strip_mat := strip_a if row % 2 == 0 else strip_b
 		_add_box_mesh("MowingStrip", Vector3(FIELD_WIDTH, 0.006, FIELD_LENGTH / 10.0), Vector3(0, 0.009, -FIELD_LENGTH * 0.5 + FIELD_LENGTH / 20.0 + float(row) * FIELD_LENGTH / 10.0), strip_mat)
-
 	var line_material := _make_material(Color("#f0f3eb"), 0.88)
 	_add_box_mesh("HalfwayLine", Vector3(FIELD_WIDTH, 0.022, 0.075), Vector3(0, 0.025, 0), line_material)
 	_add_box_mesh("TouchlineLeft", Vector3(0.075, 0.022, FIELD_LENGTH), Vector3(-FIELD_WIDTH * 0.5, 0.025, 0), line_material)
@@ -502,7 +560,7 @@ func _build_ball() -> void:
 func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "PlayerFollowCamera"
-	camera.fov = 68.0
+	camera.fov = 60.0
 	camera.near = 0.05
 	camera.far = 150.0
 	camera.position = Vector3(0, 4.2, 18.0)
@@ -724,9 +782,16 @@ func _process(delta: float) -> void:
 	time_left = maxf(0.0, time_left - delta)
 	fps_sample_timer -= delta
 	if fps_sample_timer <= 0.0:
-		fps_sample_timer = 0.5
+		fps_sample_timer = 1.0
+		var measured_fps := float(Engine.get_frames_per_second())
+		_fps_average = lerpf(_fps_average, measured_fps, 0.35)
+		if _fps_average < 25.0:
+			dynamic_render_scale = maxf(0.55, dynamic_render_scale - 0.06)
+		elif _fps_average > 29.0:
+			dynamic_render_scale = minf(0.82, dynamic_render_scale + 0.025)
+		get_viewport().scaling_3d_scale = dynamic_render_scale
 		if fps_label:
-			fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+			fps_label.text = "FPS %d · %d%%" % [int(measured_fps), int(dynamic_render_scale * 100.0)]
 	action_cooldown = maxf(0.0, action_cooldown - delta)
 	goal_reset_lock = maxf(0.0, goal_reset_lock - delta)
 	ai_tick -= delta
@@ -989,9 +1054,9 @@ func _update_camera(delta: float) -> void:
 		return
 	var attack_forward := Vector3(0.0, 0.0, -1.0) if controlled_player.team_id == 0 else Vector3(0.0, 0.0, 1.0)
 	var forward := attack_forward.rotated(Vector3.UP, camera_yaw_offset).normalized()
-	var desired_position := controlled_player.global_position - forward * 7.4 + Vector3.UP * (3.6 + camera_pitch_offset * 2.0)
+	var desired_position := controlled_player.global_position - forward * 6.1 + Vector3.UP * (2.9 + camera_pitch_offset * 1.8)
 	camera.global_position = camera.global_position.lerp(desired_position, minf(delta * 6.5, 1.0))
-	var look_target := controlled_player.global_position + forward * 5.0 + Vector3.UP * (1.15 - camera_pitch_offset * 0.45)
+	var look_target := controlled_player.global_position + forward * 3.8 + Vector3.UP * (1.35 - camera_pitch_offset * 0.38)
 	camera.look_at(look_target, Vector3.UP)
 
 func _keep_ball_in_play() -> void:
