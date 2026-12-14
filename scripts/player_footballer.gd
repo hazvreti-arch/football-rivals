@@ -29,6 +29,7 @@ var stamina := 100.0
 var current_speed := 0.0
 var _low_frequency_animation := false
 var _animation_accumulator := 0.0
+var _ground_shadow: MeshInstance3D
 const FIELD_LIMIT_X := 14.15
 const FIELD_LIMIT_Z := 21.15
 
@@ -58,6 +59,7 @@ func _ready() -> void:
 	collision.shape = capsule
 	collision.position.y = 0.86
 	add_child(collision)
+	_create_ground_shadow()
 
 	_visual_root = Node3D.new()
 	_visual_root.name = "AnimatedVisual"
@@ -77,6 +79,31 @@ func _ready() -> void:
 	_create_player_label()
 	_play_locomotion("idle")
 
+
+func _create_ground_shadow() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.95, 0.62)
+	_ground_shadow = MeshInstance3D.new()
+	_ground_shadow.name = "SoftContactShadow"
+	_ground_shadow.mesh = quad
+	_ground_shadow.rotation_degrees.x = -90.0
+	_ground_shadow.position.y = 0.025
+	_ground_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shadow_shader := Shader.new()
+	shadow_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
+void fragment() {
+	float d = distance(UV, vec2(0.5));
+	float alpha = 0.25 * (1.0 - smoothstep(0.12, 0.50, d));
+	ALBEDO = vec3(0.008, 0.014, 0.012);
+	ALPHA = alpha;
+}
+"""
+	var shadow_material := ShaderMaterial.new()
+	shadow_material.shader = shadow_shader
+	_ground_shadow.material_override = shadow_material
+	add_child(_ground_shadow)
 
 func get_animation_names() -> PackedStringArray:
 	if not _animation_player:
@@ -121,15 +148,18 @@ func _apply_kit_materials(model: Node) -> void:
 			var replacement := original.duplicate() as StandardMaterial3D
 			if not replacement:
 				continue
-			if key.contains("shirt"):
+			var source_color := replacement.albedo_color
+			var likely_skin := source_color.r > source_color.g * 1.12 and source_color.g > source_color.b * 1.06
+			var likely_blue_green_kit := source_color.g > source_color.r * 1.18 and source_color.b > source_color.r * 1.12
+			if key.contains("skin") or key.contains("face") or likely_skin:
+				replacement.albedo_color = skin_color
+			elif key.contains("shirt") or key.contains("jersey") or key.contains("top") or likely_blue_green_kit:
 				replacement.albedo_color = shirt_color
-			elif key.contains("short"):
+			elif key.contains("short") or key.contains("trouser"):
 				replacement.albedo_color = shorts_color
 			elif key.contains("sock") or key.contains("collar"):
 				replacement.albedo_color = socks_color
-			elif key.contains("skin"):
-				replacement.albedo_color = skin_color
-			replacement.roughness = 0.74
+			replacement.roughness = 0.82
 			mesh_instance.set_surface_override_material(surface, replacement)
 
 func _create_player_label() -> void:
@@ -212,7 +242,7 @@ func _physics_process(delta: float) -> void:
 	_update_animation(moving)
 	if _animation_player and _low_frequency_animation:
 		_animation_accumulator += delta
-		if _animation_accumulator >= 0.05:
+		if _animation_accumulator >= 0.083:
 			_animation_player.advance(_animation_accumulator)
 			_animation_accumulator = 0.0
 	if _animation_player and _action_timer <= 0.0:
