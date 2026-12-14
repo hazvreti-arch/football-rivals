@@ -393,7 +393,7 @@ func _build_pitch() -> void:
 
 	var turf := PlaneMesh.new()
 	turf.size = Vector2(FIELD_WIDTH, FIELD_LENGTH)
-		var grass_shader := Shader.new()
+	var grass_shader := Shader.new()
 	grass_shader.code = """
 	shader_type spatial;
 	void fragment() {
